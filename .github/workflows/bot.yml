@@ -1,0 +1,71 @@
+name: Бот reverb
+
+# Бот живёт в Cloudflare и отвечает сам. Здесь записываются решения редактора: что скрыть, вернуть, не выносить в опрос.
+# Запуск без решений читает очередь сообщений — запасной путь на случай, если бот в Cloudflare отключён.
+on:
+  schedule:
+    - cron: "4-59/10 * * * *" # не в круглые минуты: в них GitHub перегружен и пропускает запуски
+  workflow_dispatch:
+    inputs:
+      decisions:
+        description: "Решения редактора (заполняет бот)"
+        required: false
+
+run-name: ${{ inputs.decisions && 'Решение редактора' || 'Очередь сообщений' }}
+
+permissions:
+  contents: write # сохранить, что скрыто
+  actions: write # попросить пересобрать сайт
+
+# Решения друг друга не ждут: в общей очереди GitHub оставил бы только последнее.
+concurrency:
+  group: bot-${{ inputs.decisions && github.run_id || 'queue' }}
+  cancel-in-progress: false
+
+jobs:
+  answer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      TELEGRAM_LANG: ${{ vars.TELEGRAM_LANG }}
+      SITE_URL: ${{ vars.CUSTOM_URL }} # только для своего домена; бесплатный адрес робот знает сам
+      DECISIONS: ${{ inputs.decisions }}
+    steps:
+      - uses: actions/checkout@v7
+        if: env.TELEGRAM_BOT_TOKEN != '' && env.TELEGRAM_CHAT_ID != ''
+      - uses: actions/setup-node@v7
+        if: env.TELEGRAM_BOT_TOKEN != '' && env.TELEGRAM_CHAT_ID != ''
+        with:
+          node-version: 22
+      - name: Решения или сообщения
+        id: bot
+        if: env.TELEGRAM_BOT_TOKEN != '' && env.TELEGRAM_CHAT_ID != ''
+        run: node scripts/bot.mjs ${{ inputs.decisions && '--decide' || '' }}
+      - name: Сохранить решения редактора
+        if: steps.bot.outputs.changed == 'true'
+        run: |
+          git config user.name "reverb-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3 4 5; do
+            git add data/hidden.json
+            if [ -f data/blocked.json ]; then git add data/blocked.json; fi
+            if git diff --staged --quiet; then exit 0; fi
+            git commit -q -m "Решение редактора"
+            if git push -q; then exit 0; fi
+            # Кто-то записал раньше: берём свежую версию и применяем решение к ней.
+            git fetch -q origin main
+            if [ -n "$DECISIONS" ]; then git reset -q --hard origin/main; node scripts/bot.mjs --decide; else git rebase -q origin/main; if git push -q; then exit 0; fi; fi
+            sleep $((attempt * 2))
+          done
+          exit 1
+      # Запись робота сама обновление не запускает — просим явно.
+      - name: Пересобрать сайт
+        if: steps.bot.outputs.rebuild == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run daily.yml -f live=true
+      - name: Тревога
+        if: failure() && steps.bot.outputs.changed == 'true'
+        run: node scripts/notify-telegram.mjs --error "решение редактора не сохранилось, повтори его в боте"

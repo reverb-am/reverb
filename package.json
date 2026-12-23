@@ -1,0 +1,40 @@
+{
+  "name": "reverb",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "reverb — о чём говорит армянский интернет: сюжеты, эхо и реакции",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "fetch": "node scripts/fetch.mjs",
+    "build": "node scripts/build.mjs",
+    "preview": "node scripts/serve.mjs",
+    "status": "node scripts/status.mjs",
+    "test": "node --test test/*.test.mjs",
+    "check:sources": "node scripts/check-sources.mjs",
+    "check:site": "node scripts/check-site.mjs",
+    "verify-accounts": "node scripts/verify-accounts.mjs",
+    "notify": "node scripts/notify-telegram.mjs",
+    "poll": "node scripts/poll.mjs",
+    "bot": "node scripts/bot.mjs",
+    "bot:setup": "node scripts/bot.mjs --setup",
+    "bot:check": "node scripts/bot.mjs --check",
+    "cloudflare": "node scripts/cloudflare.mjs",
+    "token": "node scripts/save-token.mjs",
+    "poll:check": "node scripts/poll.mjs --check",
+    "telegram:whoami": "node scripts/notify-telegram.mjs --whoami",
+    "bootstrap": "node scripts/bootstrap.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/noto-sans": "5.3.0",
+    "@fontsource-variable/noto-sans-armenian": "5.3.0",
+    "@fontsource/noto-sans": "5.3.0",
+    "@fontsource/noto-sans-armenian": "5.3.0",
+    "@phosphor-icons/core": "2.1.1",
+    "@resvg/resvg-js": "2.6.2",
+    "libsodium-wrappers": "^0.7.15",
+    "satori": "0.33.5"
+  }
+}

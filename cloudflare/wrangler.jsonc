@@ -1,0 +1,13 @@
+{
+  // Бот и часы проекта. Развернуть: npm run cloudflare
+  "name": "reverb-bot",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  // Журнал выключен: через бота идут сообщения людей.
+  "observability": { "enabled": false },
+  // Время — UTC, Ереван на четыре часа впереди. В :10 запускаем робота, в :40 проверяем, что он справился.
+  "triggers": { "crons": ["10 4 * * *", "10 6-18/2 * * *", "40 4 * * *", "40 6-18/2 * * *"] }
+}

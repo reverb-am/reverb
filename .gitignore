@@ -1,0 +1,26 @@
+node_modules/
+dist/
+dist.building-*/
+dist.previous-*/
+data-demo/
+assets/demo/
+assets/illustrations/
+.env
+.env.*
+!.env.example
+.scratch/
+.cache/
+artifacts/
+.DS_Store
+notification-bundle/
+# Лента «сейчас» пересобирается при каждом запуске — в истории ей не место.
+data/live.json
+# Память сборщика за двое суток: ленты YouTube и сайтов.
+data/recent.json
+# Свежие адреса картинок Telegram: меняются каждые сутки.
+data/media.json
+.claude/
+.impeccable/
+# Посторонний проект в этой же папке: заявки и партнёры не должны попасть в репозиторий.
+operations/
+.wrangler/

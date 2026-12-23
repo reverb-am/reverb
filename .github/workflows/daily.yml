@@ -1,0 +1,183 @@
+name: Обновление reverb
+# По этой подписи Cloudflare узнаёт, что итоги дня уже собраны: cloudflare/app.mjs → DAILY_TITLE
+run-name: ${{ github.event_name == 'push' && 'Сборка после правки' || (github.event_name == 'workflow_dispatch' && !inputs.live || github.event_name == 'schedule' && github.event.schedule == '10 4 * * *') && 'Итоги дня' || 'Лента' }}
+
+on:
+  schedule:
+    - cron: "10 4 * * *"      # 08:10 по Еревану: итоги вчерашнего дня, лента, сводка в Telegram
+    - cron: "10 6-18/2 * * *" # 10:10 … 22:10: лента «сейчас»
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Пересобрать итоги дня ГГГГ-ММ-ДД (пусто — вчера)"
+        required: false
+      days:
+        description: "Добрать столько последних дней (для первого запуска)"
+        required: false
+      live:
+        description: "Только лента «сейчас», без итогов дня"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths-ignore: ["data/days/**", "data/profiles.json", "data/pages.json", "data/polls.json", "data/blocked.json", "**.md", "docs/**"]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: reverb
+  cancel-in-progress: false
+
+env:
+  DAILY: ${{ github.event_name == 'workflow_dispatch' && !inputs.live || github.event_name == 'schedule' && github.event.schedule == '10 4 * * *' }}
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      target: ${{ steps.target.outputs.target }}
+    env:
+      SITE_URL: ${{ vars.CUSTOM_URL }} # только для своего домена; бесплатный адрес робот знает сам
+      # Необязательные ключи. Telegram, YouTube и сайты читаются без них.
+      SOCIALDATA_API_KEY: ${{ secrets.SOCIALDATA_API_KEY }}
+      X_API_KEY: ${{ secrets.X_API_KEY }}
+      APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+      META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+      THREADS_ACCESS_TOKEN: ${{ secrets.THREADS_ACCESS_TOKEN }}
+      X_PROVIDER: ${{ vars.X_PROVIDER }}
+      FACEBOOK_PROVIDER: ${{ vars.FACEBOOK_PROVIDER }}
+      THREADS_PROVIDER: ${{ vars.THREADS_PROVIDER }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Проверка кода
+        if: env.DAILY == 'true' || github.event_name == 'push'
+        run: npm test
+
+      # Карточки для соцсетей, список показанных страниц и память сборщика живут между запусками в кэше.
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            .cache/og
+            data/pages.json
+            data/recent.json
+            data/media.json
+          key: state-${{ github.run_id }}
+          restore-keys: state-
+
+      - name: Итоги дня и лента
+        if: env.DAILY == 'true'
+        env:
+          RANK_DATE: ${{ inputs.date }}
+          SPAN: ${{ inputs.days }}
+        run: |
+          if [ -n "$SPAN" ]; then npm run fetch -- --days "$SPAN"; else npm run fetch; fi
+      - name: Лента «сейчас»
+        if: env.DAILY != 'true' || inputs.date != ''
+        env:
+          RANK_DATE: ""
+        run: npm run fetch -- --live
+
+      - name: Сборка и проверка сайта
+        run: npm run build
+
+      - uses: actions/cache/save@v6
+        with:
+          path: |
+            .cache/og
+            data/pages.json
+            data/recent.json
+            data/media.json
+          key: state-${{ github.run_id }}
+
+      - name: Сохранить итоги дня
+        if: env.DAILY == 'true'
+        run: |
+          git config user.name "reverb-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git diff --staged --quiet && exit 0
+          git commit -q -m "Данные: $(date -u +%F)"
+          git pull -q --rebase origin main
+          git push -q
+
+      - name: Куда публикуем
+        id: target
+        run: if [ -n "$CF_TOKEN" ]; then echo "target=cloudflare" >> "$GITHUB_OUTPUT"; else echo "target=pages" >> "$GITHUB_OUTPUT"; fi
+      - name: Проект на Cloudflare Pages (создаётся один раз)
+        if: steps.target.outputs.target == 'cloudflare' && github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages project create ${{ vars.CF_PROJECT || 'reverb' }} --production-branch=main
+      - name: Публикация на Cloudflare Pages
+        if: steps.target.outputs.target == 'cloudflare'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=${{ vars.CF_PROJECT || 'reverb' }} --branch=main --commit-dirty=true
+      - name: Подготовка для GitHub Pages
+        if: steps.target.outputs.target == 'pages'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  github-pages:
+    needs: update
+    if: needs.update.outputs.target == 'pages'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
+
+  notify:
+    needs: [update, github-pages]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+      TELEGRAM_AUTOPUBLISH: ${{ vars.TELEGRAM_AUTOPUBLISH }}
+      TELEGRAM_LANG: ${{ vars.TELEGRAM_LANG }}
+      SITE_URL: ${{ vars.CUSTOM_URL }} # только для своего домена; бесплатный адрес робот знает сам
+      RANK_DATE: ${{ inputs.date }}
+      OK: ${{ needs.update.result == 'success' && (needs.update.outputs.target == 'cloudflare' || needs.github-pages.result == 'success') }}
+    steps:
+      - uses: actions/checkout@v7
+        if: env.TELEGRAM_BOT_TOKEN != ''
+        with:
+          ref: main # уже с итогами, которые сохранил предыдущий шаг
+      - uses: actions/setup-node@v7
+        if: env.TELEGRAM_BOT_TOKEN != ''
+        with:
+          node-version: 22
+      - name: Сводка после успешной публикации
+        if: env.TELEGRAM_BOT_TOKEN != '' && env.DAILY == 'true' && env.OK == 'true'
+        run: node scripts/notify-telegram.mjs
+      # Самое спорное мнение вчерашнего дня — на голосование в канал. Скрипт сам следит, чтобы опрос был один в день.
+      - name: Опрос дня
+        if: env.TELEGRAM_BOT_TOKEN != '' && env.OK == 'true' && github.event_name != 'push'
+        run: node scripts/poll.mjs --due
+      - name: Тревога
+        if: env.TELEGRAM_BOT_TOKEN != '' && env.DAILY == 'true' && (env.OK != 'true' || failure())
+        run: node scripts/notify-telegram.mjs --error "обновление или публикация не удались"
