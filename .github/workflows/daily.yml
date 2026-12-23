@@ -1,11 +1,10 @@
 name: Обновление reverb
 # По этой подписи Cloudflare узнаёт, что итоги дня уже собраны: cloudflare/app.mjs → DAILY_TITLE
-run-name: ${{ github.event_name == 'push' && 'Сборка после правки' || (github.event_name == 'workflow_dispatch' && !inputs.live || github.event_name == 'schedule' && github.event.schedule == '10 4 * * *') && 'Итоги дня' || 'Лента' }}
+run-name: ${{ github.event_name == 'push' && 'Сборка после правки' || inputs.live && 'Лента' || 'Итоги дня' }}
 
+# Время запусков задаёт Cloudflare (cloudflare/wrangler.jsonc): 08:10 по Еревану — итоги дня, 10:10 … 22:10 — лента.
+# Своего расписания здесь нет нарочно: на GitHub оно не срабатывало, а проснувшись, прислало бы итоги дважды.
 on:
-  schedule:
-    - cron: "10 4 * * *"      # 08:10 по Еревану: итоги вчерашнего дня, лента, сводка в Telegram
-    - cron: "10 6-18/2 * * *" # 10:10 … 22:10: лента «сейчас»
   workflow_dispatch:
     inputs:
       date:
@@ -32,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  DAILY: ${{ github.event_name == 'workflow_dispatch' && !inputs.live || github.event_name == 'schedule' && github.event.schedule == '10 4 * * *' }}
+  DAILY: ${{ github.event_name == 'workflow_dispatch' && !inputs.live }}
 
 jobs:
   update:

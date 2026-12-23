@@ -1,4 +1,4 @@
-// Бот для обращений читателей и пульт редактора. Робот запускает его каждые 10 минут (.github/workflows/bot.yml).
+// Запасной запуск бота: сам он живёт в Cloudflare (cloudflare/app.mjs). Отсюда же робот записывает решения редактора (--decide).
 //
 //   npm run bot             прочитать новые сообщения и ответить; если пишут — побыть на связи ещё пару минут
 //   npm run bot:setup       описание, команды и значок бота (повторять после правки src/bot-text.mjs)
@@ -52,7 +52,7 @@ if (has("check")) {
   const step = async (label, work, hint) => { try { lines.push(`✓ ${label}${(await work()) || ""}`); } catch (error) { lines.push(`✗ ${label}: ${error.message}\n    ${hint}`); } };
   await step("Бот отвечает", async () => { const me = await api("getMe"); if (me.username !== site.social.telegramBot) throw new Error(`токен от @${me.username}, а на сайте указан @${site.social.telegramBot}`); return `: @${me.username}`; }, "Проверь токен (npm run token) и site.config.mjs → social.telegramBot");
   await step("Редактор известен", async () => { if (!owner) throw new Error("не задан TELEGRAM_CHAT_ID"); await api("getChat", { chat_id: owner }); }, "Нажми «Старт» в чате с ботом, выполни npm run telegram:whoami и впиши число в .env → TELEGRAM_CHAT_ID");
-  await step("Сообщения доходят", async () => { const w = await api("getWebhookInfo"); if (w.url && w.last_error_date && Date.now() / 1000 - w.last_error_date < 600) throw new Error(`Cloudflare: ${w.last_error_message}`); return `: ${w.url ? "бот в Cloudflare, отвечает сразу" : "бот на GitHub, отвечает раз в несколько минут"}, в очереди ${w.pending_update_count}`; }, "npm run cloudflare");
+  await step("Сообщения доходят", async () => { const w = await api("getWebhookInfo"); if (w.url && w.last_error_date && Date.now() / 1000 - w.last_error_date < 600) throw new Error(`Cloudflare: ${w.last_error_message}`); return `: ${w.url ? "бот в Cloudflare, отвечает сразу" : "Cloudflare отключён, забрать сообщения: npm run bot"}, в очереди ${w.pending_update_count}`; }, "npm run cloudflare");
   await step("Описание и команды заданы", async () => { if (!(await api("getMyCommands")).length) throw new Error("ещё нет"); }, "npm run bot:setup");
   done(lines.join("\n"), lines.some((l) => l.startsWith("✗")) ? 1 : 0);
 }

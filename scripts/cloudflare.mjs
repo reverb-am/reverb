@@ -1,7 +1,7 @@
 // Разворачивает бота и часы проекта в Cloudflare (бесплатный тариф).
 //
 //   npm run cloudflare             подключить или обновить
-//   npm run cloudflare -- --off    вернуть бота на GitHub: он снова будет отвечать раз в несколько минут
+//   npm run cloudflare -- --off    отключить бота; часы продолжат запускать обновления сайта
 //
 // Перед первым запуском скопируй в буфер обмена ключ GitHub (ссылку на его создание команда напечатает сама).
 // Ключи уходят в секреты Cloudflare напрямую: в файлы, на экран и в журнал они не попадают.
@@ -23,7 +23,7 @@ const api = telegram(TELEGRAM_BOT_TOKEN);
 
 if (process.argv.includes("--off")) {
   await api("setWebhook", { url: "" });
-  console.log("Бот отключён от Cloudflare. Сообщения снова забирает робот на GitHub.");
+  console.log("Бот отключён от Cloudflare. Сообщения ждут в Telegram сутки, забрать их: npm run bot. Включить снова: npm run cloudflare");
   process.exit(0);
 }
 
