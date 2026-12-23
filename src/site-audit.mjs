@@ -23,6 +23,7 @@ export function auditSite(directory, siteUrl) {
   if (!pages.size) errors.push("Нет HTML-страниц для проверки");
 
   const botLinks = []; // ссылки, которые бот покажет людям
+  const editions = new Map(); // день → посты выпуска
   const feeds = files.filter((f) => f.endsWith(".json") && basename(dirname(f)) === "data");
   for (const file of feeds) {
     try {
@@ -36,9 +37,12 @@ export function auditSite(directory, siteUrl) {
       }
       if (feed.version !== 4 || !Array.isArray(feed.stories) || !feed.stories.length || !Array.isArray(feed.authors)) throw new Error("неверная структура");
       for (const s of feed.stories) for (const id of [...s.members, ...Object.values(s.leads)]) if (!feed.posts[id] || !feed.authors[feed.posts[id].a]) throw new Error(`нет поста ${id}`);
+      editions.set(basename(file, ".json"), new Set(Object.keys(feed.posts)));
     } catch (error) { errors.push(`${label(file)}: ${error.message}`); }
   }
 
+  // Итоги дня сами открывают любой свой пост по адресу #post-…, даже если он далеко внизу списка.
+  const opens = (target, hash) => hash.startsWith("#post-") && editions.get(label(target).match(/^\w+\/d\/([\d-]+)\/index\.html$/)?.[1])?.has(hash.slice(6));
   let links = 0;
   const check = (value, source, anchor = false) => {
     if (!value || /^(?:data:|mailto:|tel:|javascript:)/i.test(value)) return;
@@ -51,7 +55,7 @@ export function auditSite(directory, siteUrl) {
     if (target !== root && !target.startsWith(root + sep)) { errors.push(`${label(source)}: путь вне сайта`); return; }
     try { if (statSync(target).isDirectory()) target = join(target, "index.html"); } catch { /* сообщим ниже */ }
     if (!known.has(target)) errors.push(`${label(source)} → отсутствует ${label(target)}`);
-    else if (anchor && url.hash && pages.has(target) && !pages.get(target).ids.has(decodeURIComponent(url.hash.slice(1)))) errors.push(`${label(source)} → нет якоря ${label(target)}${url.hash}`);
+    else if (anchor && url.hash && pages.has(target) && !pages.get(target).ids.has(decodeURIComponent(url.hash.slice(1))) && !opens(target, url.hash)) errors.push(`${label(source)} → нет якоря ${label(target)}${url.hash}`);
   };
   for (const [url, file] of botLinks) check(url, file);
   const icons = files.find((f) => basename(f) === "icons.svg");
@@ -65,6 +69,7 @@ export function auditSite(directory, siteUrl) {
         if (symbol && !symbols.has(symbol)) errors.push(`${label(file)}: нет значка ${symbol}`);
       }
       if (/\bproperty="og:image"/.test(tag[0])) check(tag[0].match(/\bcontent="([^"]+)"/)?.[1], file);
+      if (/\bhttp-equiv="refresh"/.test(tag[0])) check(tag[0].match(/\burl=([^"]+)"/)?.[1] || "/нет-адреса", file, true);
     }
   }
   for (const file of files.filter((f) => f.endsWith(".css"))) for (const m of read(file).matchAll(/url\(["']?([^\s)'";]+)["']?\)/g)) check(m[1], file);

@@ -61,3 +61,14 @@ ${analytics}
 </body>
 </html>`)}\n`;
 }
+
+/** Прежний адрес поста: сразу открывает to. Если ссылкой поделятся ещё раз, в соцсети останутся заголовок и картинка дня. */
+export function renderMoved(ctx, { to, title, image }) {
+  const target = ctx.href(to);
+  return `<!doctype html>\n${toString(html`<html lang="${ctx.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark">
+<title>${title} · ${ctx.brand}</title>
+<meta http-equiv="refresh" content="0; url=${target}">
+<link rel="canonical" href="${ctx.abs(to.split("#")[0])}">
+<meta property="og:site_name" content="${ctx.brand}"><meta property="og:title" content="${title}"><meta property="og:image" content="${ctx.abs(image)}"><meta name="twitter:card" content="summary_large_image">
+</head><body><a href="${target}">${ctx.t("opening")}</a></body></html>`)}\n`;
+}

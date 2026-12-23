@@ -12,7 +12,7 @@ import { cachedImage, dropUnused } from "../src/image-cache.mjs";
 import { buildEdition } from "../src/edition.mjs";
 import { addDays, dayWindow, todayIn } from "../src/lib/dates.mjs";
 import { auditSite } from "../src/site-audit.mjs";
-import { rules, sampleDay, site, sources } from "./fixture.mjs";
+import { post, rules, sampleDay, site, sources } from "./fixture.mjs";
 
 const none = { tweets: new Set(), authors: new Set() };
 const yesterday = addDays(todayIn("Asia/Yerevan"), -1);
@@ -135,5 +135,47 @@ test("карточки: в кэше остаётся только то, что �
     const kept = await card(2);
     dropUnused(dir, new Set([kept.name]));
     assert.deepEqual([(await card(2)).hit, (await card(1)).hit], [true, false]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("старые страницы: неделю есть у всех показанных постов, потом адрес открывает сюжет или итоги дня", () => {
+  const dir = mkdtempSync(join(tmpdir(), "reverb-moved-"));
+  const env = { ...process.env, DATA_DIR: join(dir, "data"), DIST_DIR: join(dir, "dist"), SITE_URL: "https://reverb.example/sub" };
+  const old = addDays(todayIn("Asia/Yerevan"), -10);
+  const make = (date, extra = []) => buildEdition({ posts: [...sampleDay(), ...extra].map((p) => ({ ...p, createdAt: p.createdAt.replace("2026-12-21", date) })), views: new Map(), publisherOf: sources.publisherOf, site, rules, date, window: dayWindow(date) });
+  const facts = ["Абрикосы подешевели к зиме", "Библиотеке передали редкие рукописи", "Вертолёт доставил груз в горы", "Гончары показали кувшины", "Дождь размыл просёлок", "Ереванский хор едет во Францию", "Жюри выбрало лучший плакат", "Завод выпустил миллионную бутылку", "Ивы высадили вдоль канала", "Каток откроют у оперы", "Лыжники вышли на склон", "Мёд проверили лаборатории", "Нотный архив оцифровали", "Обсерватория ждёт комету", "Пекари соревнуются в Сисиане", "Рыбаки сдали улов", "Скрипку мастера вернули семье", "Театр кукол сменил афишу", "Утки зимуют на пруду", "Фонтан остановили до весны"];
+  const words = post("alpha_ru", "Арман Абовян: мы не можем больше молчать о состоянии дорог в столице", { views: 10, reactions: [["👍", 8], ["👎", 12]] });
+  const before = make(old, [...facts.map((text, i) => post(["alpha_ru", "delta_ru", "gamma_en", "beta_hy"][i % 4], `${text}\nДеталь ${i * 7 + 3}.`, { views: 60 + i, reactions: [["👍", 1]] })), words]);
+  const recent = make(yesterday);
+  const view = resolveDay(before, none, { page: site.topN, cap: site.maxPerAuthor });
+  const second = (day) => { const story = day.stories.find((x) => x.members.length > 3); return [story.leads.ru, story.members.find((id) => id !== story.leads.ru && day.posts[id].lang === "ru")]; };
+  const [lead, other] = second(view);
+  const [far, removed] = view.stories.slice(site.topN).map((x) => x.leads.any).filter((id) => id !== words.id);
+  const [, fresh] = second(resolveDay(recent, none));
+  assert.ok(lead && other && far && removed && fresh);
+  const page = (date, id) => join(env.DIST_DIR, `ru/p/${date}/${id}/index.html`);
+  const read = (date, id) => readFileSync(page(date, id), "utf8");
+  try {
+    mkdirSync(env.DATA_DIR);
+    saveDay(env.DATA_DIR, before);
+    saveDay(env.DATA_DIR, recent);
+    writeFileSync(join(env.DATA_DIR, "pages.json"), JSON.stringify({ [old]: [lead, other, far, removed, words.id].map((id) => `ru/${id}`), [yesterday]: [`ru/${fresh}`] }));
+    writeFileSync(join(env.DATA_DIR, "hidden.json"), JSON.stringify({ tweets: [removed] }));
+    const result = spawnSync(process.execPath, ["scripts/build.mjs", "--no-cards"], { env, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(read(yesterday, fresh), /story-page/, "свежая ссылка открывает саму страницу");
+    assert.match(read(old, lead), /story-page/, "главный сюжет дня остаётся");
+    assert.match(read(old, words.id), /story-page[\s\S]*data-stance-of/, "мнение дня остаётся вместе с вопросом «за или против»");
+    assert.match(read(old, other), new RegExp(`http-equiv="refresh" content="0; url=\\.\\./${lead}/"`), "другой пост главного сюжета → страница сюжета");
+    assert.match(read(old, far), new RegExp(`content="0; url=\\.\\./\\.\\./\\.\\./d/${old}/#post-${far}"`), "остальные → итоги дня на этом посте");
+    assert.ok(read(old, far).length < 1500);
+    assert.ok(!existsSync(page(old, removed)), "скрытое редактором не остаётся и здесь");
+    const known = JSON.parse(readFileSync(join(env.DIST_DIR, `data/${old}.json`), "utf8")).pages.ru;
+    assert.deepEqual([lead, words.id, other, far].map((id) => known.includes(id)), [true, true, false, false], "лента не обещает страниц, которых нет");
+    const good = read(old, far);
+    for (const [from, to] of [[`/d/${old}/`, "/d/2020-01-01/"], [`#post-${far}`, "#post-tg_nobody_1"]]) {
+      writeFileSync(page(old, far), good.replaceAll(from, to));
+      assert.throws(() => auditSite(env.DIST_DIR, env.SITE_URL), /2020-01-01|tg_nobody_1/);
+    }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

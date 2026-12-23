@@ -26,10 +26,11 @@ import { resonancePage, said, speaker, versionOf } from "../src/render/resonance
 import { makeCtx, paths } from "../src/render/context.mjs";
 import { adsTxt, robots, rss, sitemap } from "../src/render/feeds.mjs";
 import { iconSprite } from "../src/render/icons.mjs";
-import { renderDocument } from "../src/render/layout.mjs";
+import { renderDocument, renderMoved } from "../src/render/layout.mjs";
 import { aboutPage, archivePage, dayPage, notFoundPage, privacyPage, sourcesPage, storyPage, voicesPage } from "../src/render/pages.mjs";
 import { studioPage } from "../src/render/studio.mjs";
 import { auditSite } from "../src/site-audit.mjs";
+import { oneLine } from "../src/text.mjs";
 import { nameOf } from "../src/ui/story.mjs";
 import { packDay } from "../src/ui/view.mjs";
 
@@ -87,13 +88,18 @@ const home = live || latest;
 if (!home) throw new Error("Нет данных для публикации. Предыдущий сайт сохранён. Сначала: npm run fetch");
 
 // ── у каких постов есть своя страница ──
+// Неделю — у каждого, кого показала лента: ссылками делятся сразу. Потом — у главных сюжетов и мнений дня,
+// а прежние адреса остальных открывают сюжет или итоги того дня (site.config.mjs → shownPageDays).
 const LIVE_PAGES = 60;
+const OPINION_PAGES = 12;
 const from = addDays(todayIn(tz), -site.entryPageDays);
+const shownFrom = addDays(todayIn(tz), -site.shownPageDays);
 const entries = new Map(); // «ru/2026-12-21/id» → { lang, date, id, day, story }
-function addEntry(lang, id, day, story, inArchive) {
+const moved = new Map(); // прежние адреса: то же самое, но без своей страницы
+function addEntry(lang, id, day, story, inArchive, list = entries) {
   const date = ymdIn(tz, day.posts[id].createdAt);
   const key = `${lang}/${date}/${id}`;
-  if (!entries.has(key)) entries.set(key, { lang, date, id, day, story, inArchive });
+  if (!list.has(key)) list.set(key, { lang, date, id, day, story, inArchive });
 }
 const pages = loadPages(cfg.dataDir);
 for (const day of days) {
@@ -102,7 +108,7 @@ for (const day of days) {
   for (const saved of pages[day.date] || []) {
     const [lang, id] = saved.split("/");
     const story = day.posts[id] && storyByPost(day, id);
-    if (story) addEntry(lang, id, day, story, true);
+    if (story) addEntry(lang, id, day, story, true, day.date < shownFrom ? moved : entries);
   }
 }
 if (live) {
@@ -113,11 +119,10 @@ if (live) {
     if (story && ymdIn(tz, live.posts[id].createdAt) === date) addEntry(lang, id, live, story, false);
   }
 }
-// Мнения, которыми хочется поделиться, тоже получают страницу и свою картинку.
-const OPINION_PAGES = 12;
+// Мнения, которыми хочется поделиться, тоже получают страницу. На неё ведёт и кнопка под опросом дня.
+const opinionsOf = (day) => resonance(day).slice(0, OPINION_PAGES).flatMap((o) => site.languages.map((lang) => ({ lang, o, post: versionOf(o, lang) })));
 const opinions = new Map(); // «ru/id» → мнение
-for (const day of [live, latest].filter(Boolean)) for (const o of resonance(day).slice(0, OPINION_PAGES)) for (const lang of site.languages) {
-  const post = versionOf(o, lang);
+for (const day of [live, ...days.filter((d) => d === latest || d.date >= from)].filter(Boolean)) for (const { lang, o, post } of opinionsOf(day)) {
   if (!opinions.has(`${lang}/${post.id}`)) opinions.set(`${lang}/${post.id}`, o);
   addEntry(lang, post.id, day, o.story, !day.live);
 }
@@ -130,11 +135,9 @@ const carded = new Set();
 const cardJobs = [];
 const illustrated = noCards ? [] : [live, ...days].filter(Boolean);
 // Сначала мнения: у них своя картинка с вопросом «за или против».
-if (!noCards) for (const [key, o] of opinions) {
-  const lang = key.slice(0, 2);
-  const post = versionOf(o, lang);
-  if (carded.has(key) || !drawn(paths.ogEntry(lang, post.id))) continue;
-  carded.add(key);
+for (const day of illustrated.filter((d) => d.live || d === latest)) for (const { lang, o, post } of opinionsOf(day)) {
+  if (carded.has(`${lang}/${post.id}`) || !drawn(paths.ogEntry(lang, post.id))) continue;
+  carded.add(`${lang}/${post.id}`);
   const words = { who: speaker(o, lang), quote: said(post, post.lang), ask: t(lang, "resAsk"), yes: t(lang, "resFor"), no: t(lang, "resAgainst") };
   cardJobs.push({ path: paths.ogEntry(lang, post.id), data: { opinion: words, at: post.createdAt, lang }, draw: () => opinionCardImage(cfg, post, words, lang) });
 }
@@ -193,6 +196,17 @@ for (const { lang, date, id, day, story, inArchive } of entries.values()) {
     (ctx) => storyPage(ctx, { day, story, lead: post, opinion: opinions.get(`${lang}/${id}`), dayHref: ctx.href(inArchive ? paths.day(lang, day.date) : paths.home(lang)) }),
     // У сюжета один главный адрес, даже если раньше его представлял другой пост.
     { canonical: pageSet.has(`${lang}/${lead.id}`) ? paths.entry(lang, ymdIn(tz, lead.createdAt), lead.id) : undefined });
+}
+// Прежние адреса: страница сюжета, если она есть, иначе итоги дня, открытые на этом посте.
+const storyPages = new Map();
+for (const { lang, date, id, day, story } of entries.values()) { const key = `${lang}/${day.date}/${story.id}`; if (!storyPages.has(key)) storyPages.set(key, paths.entry(lang, date, id)); }
+let forwards = 0;
+for (const [key, { lang, date, id, day, story }] of moved) {
+  if (entries.has(key)) continue;
+  const path = paths.entry(lang, date, id);
+  const to = storyPages.get(`${lang}/${day.date}/${story.id}`) || `${paths.day(lang, day.date)}#post-${id}`;
+  write(path, renderMoved(context(lang, { pagePath: path }), { to, title: oneLine(day.posts[id].text, 140), image: cardOfDay(lang, day) }));
+  forwards++;
 }
 emit(site.defaultLanguage, "/404.html", paths.home, notFoundPage, { absoluteLinks: true, noindex: true });
 emit("ru", `/${site.studioPath}/`, paths.home, (ctx) => studioPage(ctx, { latest: latest || home, live, days, report: loadAccountsReport(cfg.dataDir), connected }), { noindex: true });
@@ -296,4 +310,4 @@ if (!htmlOnly) {
   rmSync(previous, { recursive: true, force: true });
 }
 console.log(`Проверено: ${audit.pages} страниц, ${audit.links} ссылок, ${audit.feeds} файлов ленты.`);
-console.log(`Готово за ${((Date.now() - started) / 1000).toFixed(1)} с: ${files} файлов, карточек ${htmlOnly ? "—" : `${cardJobs.length} (${cached} из кэша)`}, дней ${days.length}${live ? " + лента «сейчас»" : ""} → ${OUTPUT}`);
+console.log(`Готово за ${((Date.now() - started) / 1000).toFixed(1)} с: ${files} файлов, страниц постов ${entries.size}, прежних адресов ${forwards}, карточек ${htmlOnly ? "—" : `${cardJobs.length} (${cached} из кэша)`}, дней ${days.length}${live ? " + лента «сейчас»" : ""} → ${OUTPUT}`);
