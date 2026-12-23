@@ -23,3 +23,15 @@ test("картинки: просроченный адрес Telegram не пок
   assert.deepEqual(livePictures(list, null, 0, 40 * 36e5).map((m) => m.url), ["https://news.example/a.jpg"]);
   assert.equal(livePictures(cdn("a"), { at: 39 * 36e5, urls: ["https://cdn4.telesco.pe/file/b.jpg"] }, 0, 40 * 36e5)[0].url, "https://cdn4.telesco.pe/file/b.jpg");
 });
+
+test("картинки: проверенную недавно второй раз не спрашиваем", async () => {
+  const one = post("alpha_ru", "ok", { id: 10, media: cdn("ok") });
+  let asked = 0;
+  const check = (known, now) => refreshMedia({ posts: [one], known, telegram: {}, now, alive: async () => { asked++; return true; } });
+  const first = await check({}, 1000);
+  const soon = await check(first.known, 1000 + 36e5);
+  assert.deepEqual([asked, first.checked, soon.checked], [1, 1, 0]);
+  assert.deepEqual(soon.known, first.known, "время последней проверки остаётся прежним");
+  await check(soon.known, 1000 + 2 * 36e5);
+  assert.equal(asked, 2);
+});

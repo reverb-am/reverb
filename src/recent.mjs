@@ -14,7 +14,25 @@ const keyOf = (post) => accountKey(post.platform, post.author.channelId || post.
 
 export function loadRecent(dataDir) {
   const saved = readJson(file(dataDir), null);
-  return { posts: Array.isArray(saved?.posts) ? saved.posts : [], seen: saved?.seen || {} };
+  return { posts: Array.isArray(saved?.posts) ? saved.posts : [], seen: saved?.seen || {}, runs: saved?.runs || [] };
+}
+
+/**
+ * Журнал обновлений за двое суток: у какой площадки не ответила хотя бы пятая часть источников. По нему видно,
+ * не слишком ли часто мы спрашиваем (частоту задаёт cloudflare/app.mjs → plan).
+ */
+export function noteRun(runs, report, now = Date.now()) {
+  const sum = {};
+  for (const { key, ok } of report) { const one = (sum[key.split(":")[0]] ||= { all: 0, failed: 0 }); one.all++; if (!ok) one.failed++; }
+  const refused = Object.keys(sum).filter((name) => sum[name].failed >= sum[name].all * 0.2);
+  return [...runs.filter((r) => r.at >= now - KEEP), { at: now, refused }];
+}
+/** Сколько обновлений было за сутки и в скольких из них отказывала каждая площадка. */
+export function refusals(runs, now = Date.now()) {
+  const last = runs.filter((r) => r.at > now - 23.5 * 36e5); // вчерашний утренний запуск — уже прошлые сутки
+  const refused = {};
+  for (const r of last) for (const name of r.refused) refused[name] = (refused[name] || 0) + 1;
+  return { runs: last.length, refused };
 }
 
 /**

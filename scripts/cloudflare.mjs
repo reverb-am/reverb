@@ -80,7 +80,8 @@ for (let i = 0; i < 20 && !ready; i++) {
   if (!ready) await sleep(3000);
 }
 if (!ready) stop("Программа загружена, но пока не отвечает. Подожди пару минут и запусти команду ещё раз.");
+const connected = (await api("getWebhookInfo")).url === `${address}/telegram`;
 await api("setWebhook", { url: `${address}/telegram`, secret_token: WEBHOOK_SECRET, allowed_updates: ["message", "callback_query"], max_connections: 10 });
 execFileSync(process.execPath, [join(ROOT, "scripts/bot.mjs"), "--setup"], { stdio: "ignore" });
-await api("sendMessage", { chat_id: TELEGRAM_CHAT_ID, text: "☁️ Бот переехал в Cloudflare и теперь отвечает сразу. Проверьте: /status" });
-console.log("4/4 Telegram подключён\n\nГотово. Напиши боту /status — ответ должен прийти сразу.");
+if (!connected) await api("sendMessage", { chat_id: TELEGRAM_CHAT_ID, text: "☁️ Бот переехал в Cloudflare и теперь отвечает сразу. Проверьте: /status" });
+console.log(`4/4 Telegram ${connected ? "по-прежнему подключён" : "подключён"}\n\nГотово. Напиши боту /status — ответ должен прийти сразу.`);

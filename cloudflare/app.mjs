@@ -46,7 +46,8 @@ async function keep(slot, minutes, read) {
   return slot.value;
 }
 const snapshot = () => keep(cached.snapshot, 2, async () => { const res = await fetch(`${siteUrl}/data/bot.json`, { signal: AbortSignal.timeout(10000) }); if (!res.ok) throw new Error(String(res.status)); return res.json(); });
-const day = () => new Date(Date.now() + 4 * 36e5).toISOString().slice(0, 10); // Ереван: UTC+4 круглый год
+const YEREVAN = 4 * 36e5; // UTC+4 круглый год
+const day = () => new Date(Date.now() + YEREVAN).toISOString().slice(0, 10);
 
 async function onUpdate(update, env) {
   const api = telegram(env.TELEGRAM_BOT_TOKEN);
@@ -82,6 +83,19 @@ async function onUpdate(update, env) {
 const same = (a, b) => { if (!a || !b || a.length !== b.length) return false; let diff = 0; for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i); return diff === 0; };
 
 // ── часы ──
+// Cloudflare будит программу в :10 и :40 каждого часа. Остальное решает время в Ереване:
+//   08:10          итоги вчерашнего дня и сводка редактору
+//   09:10 … 20:40  лента каждые полчаса
+//   21:10 … 00:10  раз в час
+//   02:10 … 06:10  раз в два часа
+/** Что запускать в этот момент: "daily", "live" или null — ничего, только проверить предыдущий запуск. */
+export function plan(ms) {
+  const at = new Date(ms + YEREVAN);
+  const hour = at.getUTCHours();
+  if (at.getUTCMinutes() >= 30) return hour >= 9 && hour <= 20 ? "live" : null;
+  if (hour === 8) return "daily";
+  return hour > 8 || hour % 2 === 0 ? "live" : null;
+}
 export const DAILY_TITLE = "Итоги дня"; // так робот подписывает запуск с итогами: .github/workflows/daily.yml → run-name
 const inputsFor = (daily) => (daily ? {} : { live: "true" });
 const tell = (env, text) => telegram(env.TELEGRAM_BOT_TOKEN)("sendMessage", { chat_id: env.TELEGRAM_CHAT_ID, text }).catch(() => {});
@@ -94,7 +108,10 @@ async function start(env, daily) {
     if (daily && days <= 14) await tell(env, `🔑 Ключ GitHub для запуска робота перестанет работать через ${days} дн. Новый ключ: npm run cloudflare`);
   } catch (error) { await tell(env, `⚠️ Не удалось запустить обновление сайта: ${error.message}. Если повторится, обновите ключ: npm run cloudflare`); }
 }
-/** Через полчаса смотрим, обновился ли сайт. Нет — запускаем ещё раз; о повторной неудаче сообщит сам робот. */
+/**
+ * Через полчаса смотрим, обновился ли сайт. Нет — запускаем ещё раз. Если не удались и вторые итоги дня, сообщит сам
+ * робот. Днём проверка не нужна: через полчаса и так следующее обновление.
+ */
 async function check(env, daily, now) {
   const since = new Date(now - 32 * MINUTE).toISOString().replace(/\.\d+Z$/, "Z");
   try {
@@ -116,9 +133,10 @@ export default {
     }
     return new Response("ok");
   },
-  async scheduled(event, env) {
-    const [minute, hour] = event.cron.split(" ");
-    const daily = hour === "4";
-    return minute === "10" ? start(env, daily) : check(env, daily, event.scheduledTime);
+  async scheduled({ scheduledTime }, env) {
+    const now = plan(scheduledTime);
+    if (now) return start(env, now === "daily");
+    const before = plan(scheduledTime - 30 * MINUTE);
+    if (before) return check(env, before === "daily", scheduledTime);
   },
 };

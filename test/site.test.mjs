@@ -8,6 +8,7 @@ import { createPreviewServer } from "../scripts/serve.mjs";
 import { resolveDay } from "../src/data.mjs";
 import { saveDay, saveLive } from "../src/day-store.mjs";
 import { editorSummary, telegramPost, xLength, xPost } from "../src/digest.mjs";
+import { cachedImage, dropUnused } from "../src/image-cache.mjs";
 import { buildEdition } from "../src/edition.mjs";
 import { addDays, dayWindow, todayIn } from "../src/lib/dates.mjs";
 import { auditSite } from "../src/site-audit.mjs";
@@ -83,6 +84,11 @@ test("утренние тексты: заголовки новостей, пре
   assert.match(tg, /4 источника|5 источников/);
   day.stats = { partial: true, failures: [{ key: "telegram:x" }], sources: { ok: 3, total: 4 } };
   assert.match(editorSummary(cfg, day), /Сбор неполный[\s\S]*telegram:x/);
+  assert.ok(!/Обновлений/.test(editorSummary(cfg, day)), "у старых выпусков журнала нет");
+  day.stats = { updates: { runs: 32, refused: {} } };
+  assert.match(editorSummary(cfg, day), /Обновлений за сутки: 32, источники не отказывали/);
+  day.stats = { updates: { runs: 32, refused: { telegram: 1, youtube: 5 } } };
+  assert.match(editorSummary(cfg, day), /32\. Отказывали: YouTube — 5, Telegram — 1\./);
 });
 
 test("просмотр: только своя папка, понятные ответы, фильтры в адресе сохраняются", async () => {
@@ -119,4 +125,15 @@ test("запуск не выложит чужие файлы и секреты",
     assert.notEqual(refused.status, 0);
     assert.match(refused.stderr, /посторонние файлы — остановлено/);
   } finally { rmSync(stray, { force: true }); }
+});
+
+test("карточки: в кэше остаётся только то, что понадобилось последней сборке", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "reverb-cards-"));
+  try {
+    const card = (n) => cachedImage(dir, { n }, async () => Buffer.from(String(n)));
+    await card(1);
+    const kept = await card(2);
+    dropUnused(dir, new Set([kept.name]));
+    assert.deepEqual([(await card(2)).hit, (await card(1)).hit], [true, false]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

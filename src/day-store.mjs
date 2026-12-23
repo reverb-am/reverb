@@ -49,7 +49,7 @@ export const loadProfiles = (dataDir) => readJson(join(dataDir, "profiles.json")
 export const saveProfiles = (dataDir, profiles) => writeJson(join(dataDir, "profiles.json"), Object.fromEntries(Object.entries(profiles).sort(([a], [b]) => a.localeCompare(b))));
 
 /**
- * Какие страницы постов уже могли быть отправлены людьми. Лента «сейчас» меняется каждые два часа,
+ * Какие страницы постов уже могли быть отправлены людьми. Лента «сейчас» меняется каждые полчаса,
  * но ссылка, которой поделились утром, должна открываться и вечером, и через месяц.
  */
 export const loadPages = (dataDir) => readJson(join(dataDir, "pages.json"), {});

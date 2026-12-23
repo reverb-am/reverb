@@ -1,7 +1,7 @@
 // Сбор данных.
 //
 //   npm run fetch                      итог вчерашнего дня + лента «сейчас» (последние 24 часа)
-//   npm run fetch -- --live            только лента «сейчас» — быстро, робот делает это каждые два часа
+//   npm run fetch -- --live            только лента «сейчас» — быстро, робот делает это днём каждые полчаса
 //   npm run fetch -- --date 2026-12-21 итог конкретного дня
 //   npm run fetch -- --days 7          добрать несколько последних дней (для первого запуска)
 //   npm run fetch -- --dry-run         ничего не записывать, только показать итог
@@ -19,7 +19,7 @@ import { hiddenPolls, readHidden, saveHidden, wipeHidden } from "../src/hidden.m
 import { channelOf, readChannel } from "../src/poll-plan.mjs";
 import { loadPolls, mergePolls, savePolls } from "../src/polls.mjs";
 import { resonance } from "../src/resonance.mjs";
-import { loadRecent, recall, saveRecent } from "../src/recent.mjs";
+import { loadRecent, noteRun, recall, refusals, saveRecent } from "../src/recent.mjs";
 import { isFuller, loadPages, loadProfiles, readJson, rememberPages, saveDay, saveLive, saveProfiles } from "../src/day-store.mjs";
 import { addDays, dayWindow, isYmd, todayIn } from "../src/lib/dates.mjs";
 import { join } from "node:path";
@@ -76,7 +76,9 @@ function carryOver(window) {
     .map((p) => ({ ...p, author: last.authors[p.author], metricsKnown: true, isRetweet: Boolean(p.forward) }));
 }
 
-const memory = recall({ fresh: open.posts, report: open.report, remembered: loadRecent(cfg.dataDir), publisherOf: sources.publisherOf, now });
+const remembered = loadRecent(cfg.dataDir);
+const memory = recall({ fresh: open.posts, report: open.report, remembered, publisherOf: sources.publisherOf, now });
+const runs = noteRun(remembered.runs, open.report, now);
 const report = [...open.report, ...paid.report];
 const failed = report.filter((r) => !r.ok);
 const byPlatform = (platform) => report.filter((r) => r.key.startsWith(`${platform}:`));
@@ -90,6 +92,7 @@ const baseStats = {
   failures: failed.map(({ key, org, error }) => ({ key, org, error })), silent,
   requests: OPEN.reduce((sum, name) => sum + open.stats[name].calls, 0),
   seconds: Math.round((Date.now() - started) / 100) / 10,
+  ...(liveOnly ? {} : { updates: refusals(runs, now) }), // для утренней сводки
   ...(paid.stats ? { paid: paid.stats } : {}), estCostUsd: paid.stats?.estCostUsd || 0, projectedMonthUsd: Math.round((paid.stats?.estCostUsd || 0) * 30 * 100) / 100,
 };
 const count = (day) => Object.values(day.posts).reduce((a, p) => ((a[p.platform] = (a[p.platform] || 0) + 1), a), {});
@@ -133,7 +136,7 @@ if (withLive) {
     }
   }
 }
-if (!dry) { saveProfiles(cfg.dataDir, profiles); saveRecent(cfg.dataDir, memory.memory, now); }
+if (!dry) { saveProfiles(cfg.dataDir, profiles); saveRecent(cfg.dataDir, { ...memory.memory, runs }, now); }
 // Итоги голосований в канале проекта. Не прочитались — остаются прежние.
 if (!dry && channelOf(cfg)) {
   try {

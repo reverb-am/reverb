@@ -9,6 +9,7 @@ import { pool } from "./lib/pool.mjs";
 /** Сколько последних дней архива держим с картинками Telegram. */
 export const MEDIA_DAYS = 7;
 const LIFE = 30 * 36e5;
+const TRUST = 110 * 6e4; // проверяли меньше двух часов назад — верим и лишний раз Telegram не спрашиваем
 const CDN = /^https:\/\/cdn\d*\.(?:telesco\.pe|cdn-telegram\.org)\//;
 const file = (dataDir) => join(dataDir, "media.json");
 
@@ -35,9 +36,11 @@ async function reachable(url) {
 export async function refreshMedia({ posts, known, telegram, now = Date.now(), alive = reachable, log = () => {} }) {
   const next = {};
   const dead = new Map(); // канал → номера постов
+  let checked = 0;
   await pool(posts, 12, async (post) => {
     const before = known[post.id];
-    if (before?.gone) { next[post.id] = before; return; }
+    if (before?.gone || before?.urls && now - before.at < TRUST) { next[post.id] = before; return; }
+    checked++;
     const url = before?.urls?.[0] || post.media[0].url;
     if (!CDN.test(url) || await alive(url)) { next[post.id] = { urls: before?.urls || post.media.map((m) => m.url), at: now }; return; }
     const channel = post.author.handle;
@@ -60,5 +63,5 @@ export async function refreshMedia({ posts, known, telegram, now = Date.now(), a
       for (const post of list) if (known[post.id]) next[post.id] = known[post.id];
     }
   });
-  return { known: next, checked: posts.length, renewed, gone };
+  return { known: next, checked, renewed, gone };
 }

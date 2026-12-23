@@ -55,6 +55,13 @@ export function telegramPost(cfg, day, lang) {
 /** Ссылка, открывающая окно нового поста в X с готовым текстом. */
 export const xIntent = (text) => `https://x.com/intent/tweet?text=${encodeURIComponent(text)}`;
 
+const PLATFORM_NAMES = { telegram: "Telegram", youtube: "YouTube", web: "сайты" };
+/** Строка о том, выдерживают ли источники нашу частоту. */
+function updatesLine({ runs, refused }) {
+  const list = Object.entries(refused).sort((a, b) => b[1] - a[1]).map(([name, n]) => `${PLATFORM_NAMES[name] || name} — ${n}`);
+  return list.length ? `⚠️ Обновлений за сутки: ${runs}. Отказывали: ${list.join(", ")}. Если так каждый день, обновлять сайт нужно реже.` : `Обновлений за сутки: ${runs}, источники не отказывали`;
+}
+
 /** Сводка для редактора: что главное, всё ли собралось, на что обратить внимание. */
 export function editorSummary(cfg, day) {
   const s = day.stats || {};
@@ -67,6 +74,7 @@ export function editorSummary(cfg, day) {
     `✅ Итоги за ${formatDay(day.date, "ru")} готовы`, "",
     ...topStories(day, "ru", 3).map(({ story, post }, i) => `${i + 1}. ${oneLine(post.text, 100)} — ${sourcesCount("ru", story.sources)}`), "",
     `Постов: ${formatNumber(s.candidates || 0, "ru")}, сюжетов: ${formatNumber(s.storiesTotal || day.stories.length, "ru")}${s.sources ? `, источников: ${s.sources.ok} из ${s.sources.total}` : ""}${s.estCostUsd ? ` (≈ $${s.estCostUsd.toFixed(2)})` : ""}`,
+    ...(s.updates ? [updatesLine(s.updates)] : []),
     ...warn,
   ].join("\n");
 }

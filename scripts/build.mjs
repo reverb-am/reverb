@@ -16,7 +16,7 @@ import { loadPages, loadProfiles } from "../src/day-store.mjs";
 import { loadMedia } from "../src/media.mjs";
 import { paidPlan } from "../src/collect-paid.mjs";
 import { RES_RULES, t } from "../src/i18n.mjs";
-import { cachedImage } from "../src/image-cache.mjs";
+import { cachedImage, dropUnused } from "../src/image-cache.mjs";
 import { addDays, todayIn, ymdIn } from "../src/lib/dates.mjs";
 import { dayCard, defaultCard, opinionCardImage, storyCardImage } from "../src/og.mjs";
 import { pollLang } from "../src/poll-plan.mjs";
@@ -275,13 +275,17 @@ if (!htmlOnly) {
   for (const lang of site.languages) for (const key of ["tagline", "live", "dayTitle"]) look.update(t(lang, key));
   const version = look.digest("hex");
   const queue = [...cardJobs];
+  const store = join(ROOT, ".cache/og");
+  const used = new Set();
   await Promise.all(Array.from({ length: 3 }, async () => {
     for (let job = queue.shift(); job; job = queue.shift()) {
-      const result = await cachedImage(join(ROOT, ".cache/og"), { version, brand: site.brand, domain: cfg.address, data: job.data }, job.draw);
+      const result = await cachedImage(store, { version, brand: site.brand, domain: cfg.address, data: job.data }, job.draw);
       if (result.hit) cached++;
+      used.add(result.name);
       write(job.path, result.png);
     }
   }));
+  if (!noCards) dropUnused(store, used);
 }
 
 const audit = auditSite(DIST, cfg.siteUrl);

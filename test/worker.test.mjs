@@ -1,7 +1,8 @@
 // Бот и часы в Cloudflare: кто может прислать сообщение, куда уходят решения, когда запускается робот.
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import worker, { DAILY_TITLE, forget } from "../cloudflare/app.mjs";
+import { readFileSync } from "node:fs";
+import worker, { DAILY_TITLE, forget, plan } from "../cloudflare/app.mjs";
 import { applyDecisions, parseDecisions } from "../src/decisions.mjs";
 
 const env = { TELEGRAM_BOT_TOKEN: "1:TOKEN", TELEGRAM_CHAT_ID: "1", WEBHOOK_SECRET: "s".repeat(64), GITHUB_TOKEN: "github_pat_test" };
@@ -82,27 +83,39 @@ test("сбои: ключ GitHub не подошёл — редактор узн�
   assert.equal((await post(message(50, "привет"))).status, 503);
 });
 
-test("часы: в :10 запуск, в :40 проверка, повтор — только если сайт не обновился", async () => {
-  const at = Date.parse("2026-12-24T04:40:00Z");
-  const tick = (cron, scheduledTime = at) => worker.scheduled({ cron, scheduledTime }, env);
+test("часы: расписание суток по Еревану", () => {
+  const ticks = Array.from({ length: 48 }, (_, i) => Date.parse("2026-12-24T00:10:00+04:00") + i * 30 * 6e4);
+  const times = (kind) => ticks.filter((ms) => plan(ms) === kind).map((ms) => new Date(ms + 4 * 36e5).toISOString().slice(11, 16)).join(" ");
+  assert.equal(times("daily"), "08:10");
+  assert.equal(times("live"), "00:10 02:10 04:10 06:10 09:10 09:40 10:10 10:40 11:10 11:40 12:10 12:40 13:10 13:40 14:10 14:40 15:10 15:40 16:10 16:40 17:10 17:40 18:10 18:40 19:10 19:40 20:10 20:40 21:10 22:10 23:10");
+  assert.match(readFileSync(new URL("../cloudflare/wrangler.jsonc", import.meta.url), "utf8"), /"crons": \["10,40 \* \* \* \*"\]/, "Cloudflare будит программу ровно в эти минуты");
+});
+
+test("часы: запуск, проверка через полчаса и повтор — только если сайт не обновился", async () => {
+  const tick = (time) => worker.scheduled({ scheduledTime: Date.parse(`2026-12-24T${time}:00+04:00`) }, env);
   let calls = network([["/dispatches", { status: 204, headers: { "github-authentication-token-expiration": "2099-01-01 00:00:00 UTC" } }]]);
-  await tick("10 4 * * *");
-  await tick("10 6-18/2 * * *");
-  assert.deepEqual(runs(calls).map((c) => c.body.inputs), [{}, { live: "true" }]);
-  assert.equal(sent(calls, "sendMessage").length, 0);
+  for (const time of ["08:10", "09:10", "09:40", "02:10"]) await tick(time);
+  assert.deepEqual(runs(calls).map((c) => c.body.inputs), [{}, { live: "true" }, { live: "true" }, { live: "true" }]);
+  assert.equal(calls.length, 4, "кроме запусков, ничего не спрашиваем и никому не пишем");
+  calls = network();
+  for (const time of ["01:10", "01:40", "03:10", "07:40"]) await tick(time);
+  assert.equal(calls.length, 0, "в тихие часы не делаем ничего");
   const history = (list) => [["/dispatches", { status: 204 }], ["/runs?", { json: { workflow_runs: list } }]];
   calls = network(history([{ display_title: DAILY_TITLE, status: "completed", conclusion: "success" }]));
-  await tick("40 4 * * *");
+  await tick("08:40");
   assert.equal(runs(calls).length, 0);
   assert.match(decodeURIComponent(calls[0].url), /created=>=2026-12-24T04:08:00Z/);
   calls = network(history([{ display_title: "Лента", status: "completed", conclusion: "success" }, { display_title: DAILY_TITLE, status: "completed", conclusion: "failure" }]));
-  await tick("40 4 * * *");
+  await tick("08:40");
   assert.deepEqual(runs(calls)[0].body.inputs, {}, "обновилась только лента — итоги дня догоняем");
   calls = network(history([{ display_title: "Лента", status: "in_progress", conclusion: null }]));
-  await tick("40 6-18/2 * * *");
+  await tick("22:40");
   assert.equal(runs(calls).length, 0, "ещё идёт — не мешаем");
+  calls = network(history([]));
+  await tick("02:40");
+  assert.deepEqual(runs(calls).map((c) => c.body.inputs), [{ live: "true" }], "ночной запуск потерялся — повторяем");
   calls = network([["/dispatches", { status: 204, headers: { "github-authentication-token-expiration": new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 19).replace("T", " ") + " UTC" } }]]);
-  await tick("10 4 * * *");
+  await tick("08:10");
   assert.match(sent(calls, "sendMessage")[0].text, /через 5 дн/);
 });
 

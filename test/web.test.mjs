@@ -11,7 +11,7 @@ import { cardTexts } from "../src/i18n.mjs";
 import { titleDay } from "../src/lib/dates.mjs";
 import { toString } from "../src/lib/html.mjs";
 import { cleanLink, createRssClient, feedHandle, lighter, normalizeArticle, parseFeed, parseIcon } from "../src/provider/rss.mjs";
-import { loadRecent, recall, saveRecent } from "../src/recent.mjs";
+import { loadRecent, noteRun, recall, refusals, saveRecent } from "../src/recent.mjs";
 import { expandSources } from "../src/sources.mjs";
 import { features, groupStories, soundKey } from "../src/stories.mjs";
 import { latin, oneLine, splitHeadline } from "../src/text.mjs";
@@ -108,7 +108,7 @@ test("память: вытесненное из ленты возвращает�
   assert.deepEqual([...quiet.covered], ["web:beta.example"], "молчит недавно — помним; давно или Telegram — пробел в ленте");
   assert.equal(normal.memory.seen["web:beta.example"], NOW);
   const dir = mkdtempSync(join(tmpdir(), "rz-recent-"));
-  try { assert.deepEqual(loadRecent(dir), { posts: [], seen: {} }); saveRecent(dir, normal.memory, NOW); assert.deepEqual(ids(loadRecent(dir).posts), ["new", "pushed"]); } finally { rmSync(dir, { recursive: true, force: true }); }
+  try { assert.deepEqual(loadRecent(dir), { posts: [], seen: {}, runs: [] }); saveRecent(dir, normal.memory, NOW); assert.deepEqual(ids(loadRecent(dir).posts), ["new", "pushed"]); } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("перевод одной статьи узнаём по номеру, даже если общих слов нет", () => {
@@ -170,4 +170,13 @@ test("читатель другого языка: своё название из
   assert.match(toString(translateLink(ui("ru"), lead)), /sl=en&amp;tl=ru/);
   assert.equal(translateLink(ui("ru"), { lang: "und" }), "");
   assert.equal(selectStories(day, { ...EMPTY, platforms: ["web"] }, "ru")[0].lead.platform, "web");
+});
+
+test("журнал обновлений: видно, какая площадка отказывала и как часто", () => {
+  const report = (failed) => [...Array.from({ length: 10 }, (_, i) => ({ key: `telegram:c${i}`, ok: i > 0 })), ...Array.from({ length: 10 }, (_, i) => ({ key: `youtube:c${i}`, ok: i >= failed }))];
+  let runs = [];
+  for (let i = 48; i >= 0; i--) runs = noteRun(runs, report(i === 3 || i === 30 ? 4 : 1), NOW - i * HOUR);
+  assert.equal(runs.length, 49);
+  assert.equal(noteRun(runs, report(0), NOW + 2 * HOUR).length, 48, "старше двух суток не храним");
+  assert.deepEqual(refusals(runs, NOW), { runs: 24, refused: { youtube: 1 } }, "один молчащий канал из десяти — не отказ площадки");
 });
