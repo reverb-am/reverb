@@ -68,8 +68,9 @@ export default {
   },
 
   analytics: {
-    // Cloudflare Web Analytics — бесплатно и без cookies. Токен берётся в панели Cloudflare.
-    cloudflareToken: "",
+    // Cloudflare Web Analytics — бесплатно и без cookies. Токен не секретный: он виден в коде каждой страницы.
+    // Смотреть цифры: dash.cloudflare.com → Observability → Analytics → Web analytics. Пустая строка выключает счётчик.
+    cloudflareToken: "d5fd8f1ae20c49ae98dc860da22cf692",
   },
 
   // Адрес служебной страницы редактора (сайт.am/studio/). Смени слово на своё.

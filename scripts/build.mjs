@@ -171,7 +171,7 @@ const cardOf = (lang, post) => {
 const context = (lang, options) => makeCtx({ cfg, polls, assetVersion, cardOf, cardOfDay, hasPage: (id) => pageSet.has(`${lang}/${id}`) }, { lang, ...options });
 function emit(lang, path, altOf, make, options = {}) {
   const ctx = context(lang, { pagePath: path, altOf, absoluteLinks: options.absoluteLinks });
-  write(path, renderDocument(ctx, make(ctx), { path: options.canonical || path, noindex: options.noindex }));
+  write(path, renderDocument(ctx, make(ctx), { path: options.canonical || path, noindex: options.noindex, counted: options.counted }));
 }
 
 const connected = ["telegram", "youtube", "web", ...Object.entries(paidPlan(cfg.sources)).filter(([, p]) => p.ready).map(([name]) => name)];
@@ -212,7 +212,7 @@ for (const [key, { lang, date, id, day, story }] of moved) {
   forwards++;
 }
 emit(site.defaultLanguage, "/404.html", paths.home, notFoundPage, { absoluteLinks: true, noindex: true });
-emit("ru", `/${site.studioPath}/`, paths.home, (ctx) => studioPage(ctx, { latest: latest || home, live, days, report: loadAccountsReport(cfg.dataDir), connected }), { noindex: true });
+emit("ru", `/${site.studioPath}/`, paths.home, (ctx) => studioPage(ctx, { latest: latest || home, live, days, report: loadAccountsReport(cfg.dataDir), connected }), { noindex: true, counted: false });
 
 // ── данные ленты для браузера: один файл на день, общий для трёх языков ──
 for (const day of [live, ...days].filter(Boolean)) {

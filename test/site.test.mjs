@@ -57,6 +57,10 @@ test("сайт собирается целиком: страницы, языки
     assert.match(storyHtml, /Как отозвались читатели/);
     assert.match(read("studio/index.html"), /<meta name="robots" content="noindex">/);
     assert.ok(!read("robots.txt").includes("studio"), "robots.txt не выдаёт адрес студии");
+    const token = site.analytics.cloudflareToken;
+    for (const page of ["index.html", "hy/index.html", `ru/${story}index.html`, "404.html"]) assert.equal(read(page).includes(`data-cf-beacon='{"token":"${token}","spa":false}'`), Boolean(token), `${page}: счётчик посещений`);
+    assert.equal(/Cloudflare Web Analytics/.test(read("ru/privacy/index.html")), Boolean(token), "о счётчике сказано, только если он есть");
+    assert.ok(!read("studio/index.html").includes("data-cf-beacon"), "студию редактора не считаем");
     assert.match(read("ru/rss.xml"), /<item><title>/);
     assert.match(read("404.html"), /data-not-found/);
     // Обращения: со страницы поста бот открывается уже с темой и номером поста.
@@ -169,6 +173,7 @@ test("старые страницы: неделю есть у всех пока�
     assert.match(read(old, other), new RegExp(`http-equiv="refresh" content="0; url=\\.\\./${lead}/"`), "другой пост главного сюжета → страница сюжета");
     assert.match(read(old, far), new RegExp(`content="0; url=\\.\\./\\.\\./\\.\\./d/${old}/#post-${far}"`), "остальные → итоги дня на этом посте");
     assert.ok(read(old, far).length < 1500);
+    assert.match(read(old, far), /<meta name="referrer" content="no-referrer">/, "пришедшего по старой ссылке счётчик засчитает как визит");
     assert.ok(!existsSync(page(old, removed)), "скрытое редактором не остаётся и здесь");
     const known = JSON.parse(readFileSync(join(env.DIST_DIR, `data/${old}.json`), "utf8")).pages.ru;
     assert.deepEqual([lead, words.id, other, far].map((id) => known.includes(id)), [true, true, false, false], "лента не обещает страниц, которых нет");

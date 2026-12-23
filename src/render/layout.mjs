@@ -7,7 +7,7 @@ import { paths } from "./context.mjs";
 
 const OG_LOCALE = { hy: "hy_AM", ru: "ru_RU", en: "en_US" };
 
-export function renderDocument(ctx, page, { path, noindex = false } = {}) {
+export function renderDocument(ctx, page, { path, noindex = false, counted = true } = {}) {
   useSprite(ctx.ui.sprite);
   const s = ctx.cfg.site;
   const canonical = ctx.abs(path);
@@ -15,7 +15,8 @@ export function renderDocument(ctx, page, { path, noindex = false } = {}) {
   // Размер текста и оформление применяются до первого показа, чтобы страница не мигала.
   const init = raw(`<script>(()=>{var r=document.documentElement,p=100;try{var t=localStorage.getItem("rz-theme");if(t==="dark"||t==="light")r.dataset.theme=t;var v=localStorage.getItem("rz-text-size");if(v==="180")v="170";if(${JSON.stringify(TEXT_SIZES.map(String))}.includes(v))p=Number(v)}catch(e){}r.style.setProperty("--font-scale",String(p/100));r.dataset.textSize=String(p);r.toggleAttribute("data-text-large",p>=140);r.classList.add("js")})()</script>`);
   const adsense = ctx.adsenseAllowed === true ? raw(`<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${esc(s.monetization.adsense.client)}" crossorigin="anonymous"></script>`) : "";
-  const analytics = s.analytics.cloudflareToken ? raw(`<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"${esc(s.analytics.cloudflareToken)}"}'></script>`) : "";
+  // spa: false — выбор темы или поиск меняют адрес без перезагрузки, новым просмотром это не считаем.
+  const analytics = counted && s.analytics.cloudflareToken ? raw(`<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"${esc(s.analytics.cloudflareToken)}","spa":false}'></script>`) : "";
   const body = toString(page.body(ctx));
   return `<!doctype html>\n${toString(html`<html lang="${ctx.lang}">
 <head>
@@ -62,11 +63,13 @@ ${analytics}
 </html>`)}\n`;
 }
 
-/** Прежний адрес поста: сразу открывает to. Если ссылкой поделятся ещё раз, в соцсети останутся заголовок и картинка дня. */
+/** Прежний адрес поста: сразу открывает to. Если ссылкой поделятся ещё раз, в соцсети останутся заголовок и картинка дня.
+ *  no-referrer: переход с нашего же адреса счётчик не признал бы визитом, а человек пришёл по ссылке извне. */
 export function renderMoved(ctx, { to, title, image }) {
   const target = ctx.href(to);
   return `<!doctype html>\n${toString(html`<html lang="${ctx.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark">
 <title>${title} · ${ctx.brand}</title>
+<meta name="referrer" content="no-referrer">
 <meta http-equiv="refresh" content="0; url=${target}">
 <link rel="canonical" href="${ctx.abs(to.split("#")[0])}">
 <meta property="og:site_name" content="${ctx.brand}"><meta property="og:title" content="${title}"><meta property="og:image" content="${ctx.abs(image)}"><meta name="twitter:card" content="summary_large_image">
