@@ -6,17 +6,23 @@
 // Необязательно: CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID (хостинг Cloudflare и закрытый репозиторий),
 // TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID (утренняя сводка), SOCIALDATA_API_KEY, APIFY_TOKEN (X и Facebook).
 //
-//   npm run bootstrap -- --check   только показать, что будет загружено; ничего не отправляет
+//   npm run bootstrap -- --check      только показать, что будет загружено; ничего не отправляет
+//   npm run bootstrap -- --recreate   удалить репозиторий на GitHub вместе с историей и журналом и создать заново.
+//                                     Ключу нужно ещё право delete_repo. Отменить удаление нельзя.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pagesUrl } from "../src/address.mjs";
 import { ROOT, loadDotEnv } from "../src/config.mjs";
+import { sleep } from "../src/lib/pool.mjs";
+import siteConfig from "../site.config.mjs";
 
 loadDotEnv(); // ключи можно держать в .env: в репозиторий он не попадает, а в секреты GitHub переносится отсюда
 const env = process.env;
 const checkOnly = process.argv.includes("--check");
+const recreate = process.argv.includes("--recreate");
+const API = env.GITHUB_API_URL || "https://api.github.com";
 const git = (...args) => execFileSync("git", args, { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], env: { ...env, GIT_TERMINAL_PROMPT: "0" } }).toString().trim();
 const tryGit = (...args) => { try { return git(...args); } catch { return null; } };
 
@@ -51,7 +57,7 @@ const NAME = env.REPO_NAME || "reverb";
 if (!/^[\w.-]{1,90}$/.test(NAME)) throw new Error("REPO_NAME: только латиница, цифры, точка, дефис и подчёркивание");
 
 async function gh(method, path, body) {
-  const res = await fetch(`https://api.github.com${path}`, {
+  const res = await fetch(`${API}${path}`, {
     method, signal: AbortSignal.timeout(30000),
     headers: { Authorization: `Bearer ${TOKEN}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "reverb-bootstrap" },
     body: body ? JSON.stringify(body) : undefined,
@@ -63,11 +69,36 @@ const must = (r, what) => { if (!r.ok) throw new Error(`${what}: ${r.status} ${J
 // Токен отдаём git через помощник из окружения: его нет ни в адресе, ни в .git/config, ни в тексте ошибок.
 const auth = ["-c", "credential.helper=", "-c", "credential.helper=!f() { echo username=x-access-token; echo \"password=$GH_TOKEN\"; }; f"];
 
-const owner = must(await gh("GET", "/user"), "Проверка токена").login;
-const repo = `${owner}/${NAME}`;
+const login = must(await gh("GET", "/user"), "Проверка токена").login;
+// Проект уже живёт в репозитории — остаёмся в нём, даже если он принадлежит организации, а не самому владельцу токена.
+const repo = siteConfig.repo || `${env.REPO_OWNER || login}/${NAME}`;
+const owner = repo.split("/")[0];
+const home = owner.toLowerCase() === login.toLowerCase() ? "/user/repos" : `/orgs/${owner}/repos`;
+
+// ── удаление: только если всё, что есть на GitHub, есть и здесь ──
+if (recreate) {
+  if (!siteConfig.repo) throw new Error("Пересоздавать нечего: проекта ещё нет на GitHub");
+  const granted = (await fetch(`${API}/user`, { headers: { Authorization: `Bearer ${TOKEN}`, "User-Agent": "reverb-bootstrap" }, signal: AbortSignal.timeout(30000) })).headers.get("x-oauth-scopes") || "";
+  for (const scope of ["repo", "workflow", "delete_repo"]) if (!granted.split(/,\s*/).includes(scope)) throw new Error(`Ключу не хватает права ${scope}. Создай новый: https://github.com/settings/tokens/new?scopes=repo,workflow,delete_repo&description=reverb-recreate`);
+  for (const name of ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"]) if (!env[name]) throw new Error(`В .env нет ${name}: новый репозиторий остался бы без бота`);
+  if ((await gh("GET", `/repos/${repo}`)).status === 200) {
+    git(...auth, "fetch", "-q", "origin", "main");
+    if (tryGit("merge-base", "--is-ancestor", "FETCH_HEAD", "HEAD") === null) throw new Error("На GitHub есть записи, которых нет здесь. Сначала: git pull");
+    if (git("status", "--porcelain")) throw new Error("Есть несохранённые правки. Сначала сохрани их: git commit");
+    const busy = must(await gh("GET", `/repos/${repo}/actions/runs?per_page=20`), "Журнал робота").workflow_runs.filter((r) => r.status !== "completed");
+    if (busy.length) throw new Error("Робот сейчас работает. Подожди пару минут и запусти команду снова.");
+    const gone = await gh("DELETE", `/repos/${repo}`);
+    if (gone.status !== 204) must({ ...gone, ok: false }, "Удаление репозитория");
+    for (let i = 0; i < 20 && (await gh("GET", `/repos/${repo}`)).status !== 404; i++) await sleep(1500);
+    console.log(`0/5 Старый репозиторий ${repo} удалён вместе с историей и журналом`);
+  }
+}
 
 // ── 1. репозиторий ──
-const created = await gh("POST", "/user/repos", { name: NAME, private: PRIVATE, description: "reverb — о чём говорит армянский интернет", has_wiki: false, has_projects: false });
+let created = await gh("POST", home, { name: NAME, private: PRIVATE, description: "reverb — о чём говорит армянский интернет", has_wiki: false, has_projects: false });
+// Сразу после удаления имя бывает занято ещё несколько секунд.
+for (let i = 0; recreate && created.status === 422 && i < 10; i++) { await sleep(3000); created = await gh("POST", home, { name: NAME, private: PRIVATE, description: "reverb — о чём говорит армянский интернет", has_wiki: false, has_projects: false }); }
+if (recreate && !created.ok) must(created, "Репозиторий удалён, но новый не создался. Запусти: npm run bootstrap");
 if (created.ok) console.log(`1/5 Создан репозиторий ${repo}`);
 else if (created.status === 422) console.log(`1/5 Репозиторий ${repo} уже есть — обновляю`);
 else must(created, "Создание репозитория");
@@ -132,7 +163,7 @@ if (!hasCloudflare) {
 console.log(`4/5 Публикация: ${hasCloudflare ? "Cloudflare Pages" : "GitHub Pages"} → ${siteUrl}`);
 
 // ── 5. первое обновление ──
-must(await gh("POST", `/repos/${repo}/actions/workflows/daily.yml/dispatches`, { ref: "main" }), "Запуск обновления");
+must(await gh("POST", `/repos/${repo}/actions/workflows/daily.yml/dispatches`, { ref: "main", ...(recreate ? { inputs: { live: "true" } } : {}) }), "Запуск обновления");
 console.log(`5/5 Обновление запущено.
 
   Сайт (через несколько минут): ${siteUrl}/
