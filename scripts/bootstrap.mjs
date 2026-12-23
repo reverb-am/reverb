@@ -129,7 +129,14 @@ const config = join(ROOT, "site.config.mjs");
 writeFileSync(config, readFileSync(config, "utf8").replace(/repo: "[^"]*"/, `repo: "${repo}"`));
 git("add", "-A");
 if (tryGit("diff", "--cached", "--quiet") === null) git("commit", "-q", "-m", exists ? "reverb: обновление" : "reverb: запуск");
-git(...auth, "push", "-q", "-u", "origin", "HEAD:main");
+// У только что созданного репозитория первая загрузка иногда падает со сбоем самого GitHub.
+for (let attempt = 1; ; attempt++) {
+  try { git(...auth, "push", "-q", "-u", "origin", "HEAD:main"); break; } catch (error) {
+    if (attempt === 5) throw new Error(`Код не загрузился: ${String(error.stderr || error.message).trim().split("\n")[0]}. Запусти ещё раз: npm run bootstrap`);
+    console.log(`    GitHub не принял код, пробую ещё раз (${attempt} из 4)`);
+    await sleep(attempt * 4000);
+  }
+}
 console.log("2/5 Код загружен");
 
 // ── 3. ключи (шифруются открытым ключом репозитория) и настройки ──
@@ -163,7 +170,7 @@ if (!hasCloudflare) {
 console.log(`4/5 Публикация: ${hasCloudflare ? "Cloudflare Pages" : "GitHub Pages"} → ${siteUrl}`);
 
 // ── 5. первое обновление ──
-must(await gh("POST", `/repos/${repo}/actions/workflows/daily.yml/dispatches`, { ref: "main", ...(recreate ? { inputs: { live: "true" } } : {}) }), "Запуск обновления");
+must(await gh("POST", `/repos/${repo}/actions/workflows/daily.yml/dispatches`, { ref: "main", ...(siteConfig.repo ? { inputs: { live: "true" } } : {}) }) /* первый запуск собирает и итоги дня, повторный — только ленту */, "Запуск обновления");
 console.log(`5/5 Обновление запущено.
 
   Сайт (через несколько минут): ${siteUrl}/
