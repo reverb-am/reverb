@@ -146,7 +146,7 @@ function startPage() {
       $$("[data-platform]", box).forEach((b) => b.setAttribute("aria-pressed", String(filters.platforms.includes(b.dataset.platform))));
       $$("[data-name]", box).forEach((b) => b.setAttribute("aria-pressed", String(filters.name === b.dataset.name)));
       if (own) own.hidden = search !== "";
-      $$(".res-top, .heat", box).forEach((el) => { el.hidden = search !== ""; });
+      $$(".res-top, .heat, .rising", box).forEach((el) => { el.hidden = search !== ""; });
       language.value = filters.language;
       sort.value = filters.sort;
       if (query.value.trim() !== filters.query) query.value = filters.query;

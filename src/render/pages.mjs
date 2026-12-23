@@ -10,7 +10,7 @@ import { echoShare } from "../scoring.mjs";
 import { GROUPS } from "../sources.mjs";
 import { latin, oneLine, splitHeadline } from "../text.mjs";
 import {
-  PLATFORM_NAME, audiences, avatar, echoLine, echoRow, extLink, icon, media, nameOf, openLabel, pictureOf, platformLink, postsCount, signals, sourceLine, sourcesCount, splitLine, storyCard, translateLink, voicesOf, when,
+  PLATFORM_NAME, audiences, avatar, echoLine, echoRow, extLink, icon, media, nameOf, openLabel, pictureOf, platformLink, postsCount, risingStories, signals, sourceLine, sourcesCount, splitLine, storyCard, translateLink, voicesOf, when,
 } from "../ui/story.mjs";
 import { selectStories } from "../ui/view.mjs";
 import { adSlot, botInvite, botLink, extras, sponsorLine, withBot } from "./components.mjs";
@@ -62,6 +62,19 @@ function sidebar(ctx, day) {
   </aside>`;
 }
 
+/** Что подхватывают прямо сейчас. По отклику эти события поднялись бы в ленте только через несколько часов. */
+function risingBox(ctx, day) {
+  const list = day.live ? risingStories(day) : [];
+  if (!list.length) return "";
+  const L = ctx.lang;
+  return html`<section class="rising" aria-labelledby="rising-title"><div class="res-top-head"><h2 id="rising-title">${ctx.t("risingTitle")}</h2><p class="hint">${ctx.t("markUpHint")}</p></div>
+    <ol>${list.map(({ story, gain }) => {
+      const p = leadOf(day, story, L);
+      const page = ctx.ui.pageHref(p);
+      return html`<li><a ${page ? raw(`href="${esc(page)}"`) : extLink(p.url)}><b><span class="vh">${ctx.t("markUp", { count: sourcesCount(L, gain) })}</span><span aria-hidden="true">+${formatNumber(gain, L)}</span></b><span${p.lang && p.lang !== "und" ? raw(` lang="${esc(p.lang)}"`) : ""}>${oneLine(p.text, 110)}</span></a></li>`;
+    })}</ol></section>`;
+}
+
 export function dayPage(ctx, { day, prev, next, isHome, days = [] }) {
   const L = ctx.lang;
   const site = ctx.cfg.site;
@@ -106,6 +119,7 @@ export function dayPage(ctx, { day, prev, next, isHome, days = [] }) {
     ${sponsorLine(ctx)}
     ${heatStrip(ctx, day, days)}
     ${featuredOpinion(ctx, day)}
+    ${risingBox(ctx, day)}
     ${focusBar(ctx, day)}
     ${toolbar(ctx, day)}
     <p class="feed-state" data-feed-state hidden><span data-feed-result role="status" aria-live="polite"></span><button type="button" class="link" data-feed-reset>${text.reset}</button></p>

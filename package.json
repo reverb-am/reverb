@@ -24,6 +24,7 @@
     "cloudflare": "node scripts/cloudflare.mjs",
     "token": "node scripts/save-token.mjs",
     "poll:check": "node scripts/poll.mjs --check",
+    "channel": "node scripts/channel.mjs",
     "telegram:whoami": "node scripts/notify-telegram.mjs --whoami",
     "bootstrap": "node scripts/bootstrap.mjs"
   },

@@ -15,7 +15,7 @@ export function packDay(day) {
     return [id, out];
   }));
   return { version: 4, date: day.date, live: Boolean(day.live), generatedAt: day.generatedAt, authors: keys.map((k) => author(day.authors[k])), posts,
-    stories: day.stories.map(({ id, members, topics, names, leads, first, score, focus, picture }) => ({ id, members, topics, names, leads, first, score, focus, ...(picture ? { picture } : {}) })), focus: day.focus };
+    stories: day.stories.map(({ id, members, topics, names, leads, first, score, focus, picture, isNew }) => ({ id, members, topics, names, leads, first, score, focus, ...(picture ? { picture } : {}), ...(isNew ? { isNew } : {}) })), focus: day.focus };
 }
 
 export function unpackDay(data) {

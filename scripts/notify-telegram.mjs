@@ -1,19 +1,18 @@
 // Telegram-бот. Запускается роботом после сборки:
-//  • редактору в личку — итоги дня, карточка и кнопки «Опубликовать в X» (hy/ru/en);
-//  • в канал (если TELEGRAM_AUTOPUBLISH=1) — пять главных сюжетов со ссылками.
+// редактору в личку — итоги дня, карточка и кнопки «Опубликовать в X» (hy/ru/en). Посты в канал — scripts/channel.mjs.
 //
 //   node scripts/notify-telegram.mjs              обычный запуск
 //   node scripts/notify-telegram.mjs --dry-run    показать, что будет отправлено
 //   node scripts/notify-telegram.mjs --whoami     узнать свой chat_id (сначала напиши боту /start)
 //   node scripts/notify-telegram.mjs --error "…"  тревога редактору, если сбор упал
 //
-// Секреты: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID; для канала — TELEGRAM_CHANNEL_ID и TELEGRAM_AUTOPUBLISH=1.
+// Секреты: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig } from "../src/config.mjs";
 import { loadDays, loadHidden, resolveDay } from "../src/data.mjs";
-import { MORE_LINK, editorSummary, telegramPost, xIntent, xPost } from "../src/digest.mjs";
+import { editorSummary, xIntent, xPost } from "../src/digest.mjs";
 import { pollButtons } from "../src/bot.mjs";
 import { isYmd, todayIn } from "../src/lib/dates.mjs";
 import { POLL, loadPolls, pickPoll } from "../src/polls.mjs";
@@ -26,8 +25,6 @@ const dry = has("dry-run");
 const cfg = loadConfig();
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const CHAT = process.env.TELEGRAM_CHAT_ID;
-const CHANNEL = process.env.TELEGRAM_CHANNEL_ID;
-const AUTOPUBLISH = process.env.TELEGRAM_AUTOPUBLISH === "1";
 const CHANNEL_LANG = process.env.TELEGRAM_LANG || cfg.site.defaultLanguage;
 
 async function tg(method, payload, photo) {
@@ -127,16 +124,4 @@ if (CHAT || dry) {
   if (photo) await tg("sendPhoto", { chat_id: CHAT, caption, reply_markup: keyboard }, photo);
   else await tg("sendMessage", { chat_id: CHAT, text: caption, reply_markup: keyboard, disable_web_page_preview: true });
   console.log("Сводка редактору отправлена.");
-}
-
-if (CHANNEL && (AUTOPUBLISH || dry)) {
-  const text = telegramPost(cfg, day, CHANNEL_LANG);
-  const keyboard = { inline_keyboard: [[{ text: `${MORE_LINK[CHANNEL_LANG]} →`, url: `${cfg.siteUrl}${paths.day(CHANNEL_LANG, day.date)}` }]] };
-  const photo = await card(CHANNEL_LANG);
-  if (photo && text.length <= 1024) {
-    await tg("sendPhoto", { chat_id: CHANNEL, caption: text, parse_mode: "HTML", reply_markup: keyboard }, photo);
-  } else {
-    await tg("sendMessage", { chat_id: CHANNEL, text, parse_mode: "HTML", disable_web_page_preview: false });
-  }
-  console.log(`Пост в канал ${CHANNEL} опубликован.`);
 }

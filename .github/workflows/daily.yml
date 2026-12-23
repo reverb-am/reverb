@@ -155,8 +155,6 @@ jobs:
     env:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-      TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
-      TELEGRAM_AUTOPUBLISH: ${{ vars.TELEGRAM_AUTOPUBLISH }}
       TELEGRAM_LANG: ${{ vars.TELEGRAM_LANG }}
       SITE_URL: ${{ vars.CUSTOM_URL }} # только для своего домена; бесплатный адрес робот знает сам
       RANK_DATE: ${{ inputs.date }}
@@ -173,6 +171,10 @@ jobs:
       - name: Сводка после успешной публикации
         if: env.TELEGRAM_BOT_TOKEN != '' && env.DAILY == 'true' && env.OK == 'true'
         run: node scripts/notify-telegram.mjs
+      # Утренний и вечерний посты в канал: site.config.mjs → channelPosts. Скрипт сам следит, чтобы каждый вышел один раз в день.
+      - name: Посты в канал
+        if: env.TELEGRAM_BOT_TOKEN != '' && env.OK == 'true' && github.event_name != 'push'
+        run: node scripts/channel.mjs --due
       # Самое спорное мнение вчерашнего дня — на голосование в канал. Скрипт сам следит, чтобы опрос был один в день.
       - name: Опрос дня
         if: env.TELEGRAM_BOT_TOKEN != '' && env.OK == 'true' && github.event_name != 'push'

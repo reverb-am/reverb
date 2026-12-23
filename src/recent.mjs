@@ -8,13 +8,31 @@ import { accountKey } from "./sources.mjs";
 
 const PLATFORMS = new Set(["youtube", "web"]);
 const KEEP = 48 * 36e5;
+const NEW = 50 * 6e4; // сюжет вошёл в начало ленты с этим или предыдущим получасовым обновлением — он новый
 const FRESH = 6 * 36e5; // источник, который отвечал не раньше шести часов назад, памятью покрыт
 const file = (dataDir) => join(dataDir, "recent.json");
 const keyOf = (post) => accountKey(post.platform, post.author.channelId || post.author.handle);
 
 export function loadRecent(dataDir) {
   const saved = readJson(file(dataDir), null);
-  return { posts: Array.isArray(saved?.posts) ? saved.posts : [], seen: saved?.seen || {}, runs: saved?.runs || [] };
+  return { posts: Array.isArray(saved?.posts) ? saved.posts : [], seen: saved?.seen || {}, runs: saved?.runs || [], top: saved?.top || null };
+}
+
+/**
+ * Журнал начала ленты: когда пост впервые там оказался. Сюжет от обновления к обновлению обрастает постами,
+ * поэтому узнаём его по общим постам. → { top, fresh }: новый журнал и номера сюжетов, вошедших недавно.
+ * Пока сами наблюдаем меньше часа, новым не называем ничего.
+ */
+export function noteTop(known, stories, now = Date.now()) {
+  const since = known?.since ?? now;
+  const seen = Object.fromEntries(Object.entries(known?.seen || {}).filter(([, at]) => at >= now - KEEP));
+  const fresh = new Set();
+  for (const story of stories) {
+    const at = Math.min(now, ...story.members.map((id) => seen[id] ?? now));
+    for (const id of story.members) seen[id] = at;
+    if (at > now - NEW && since <= now - NEW) fresh.add(story.id);
+  }
+  return { top: { since, seen }, fresh };
 }
 
 /**

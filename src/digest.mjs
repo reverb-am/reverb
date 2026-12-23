@@ -24,7 +24,7 @@ const HEAD = {
   ru: (date) => `О чём говорил армянский интернет ${date}`,
   en: (date) => `What the Armenian internet talked about on ${date}`,
 };
-export const MORE_LINK = { hy: "Բոլոր թեմաները", ru: "Все сюжеты", en: "All stories" };
+const MORE_LINK = { hy: "Բոլոր թեմաները", ru: "Все сюжеты", en: "All stories" };
 
 export const topStories = (day, lang, n) => day.stories.slice(0, n).map((story) => ({ story, post: leadOf(day, story, lang) }));
 

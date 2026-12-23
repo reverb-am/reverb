@@ -33,6 +33,7 @@ export function auditSite(directory, siteUrl) {
         const lists = [...Object.values(feed.top || {}), ...Object.values(feed.opinions || {})];
         if (!Number.isFinite(Date.parse(feed.at)) || !Object.values(feed.top || {}).every((l) => l.length) || !feed.state || !Array.isArray(feed.polls?.next) || !Array.isArray(feed.polls.voted)) throw new Error("неверная структура");
         botLinks.push(...lists.flat().map((x) => [x.url, file]));
+        for (const part of Object.values(feed.evening || {})) botLinks.push(...[...(part?.drivers || []), ...(part?.quote ? [part.quote] : [])].map((x) => [x.url, file]));
         continue;
       }
       if (feed.version !== 4 || !Array.isArray(feed.stories) || !feed.stories.length || !Array.isArray(feed.authors)) throw new Error("неверная структура");

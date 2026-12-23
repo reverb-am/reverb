@@ -18,8 +18,10 @@ import { createTelegramWebClient } from "../src/provider/telegram-web.mjs";
 import { hiddenPolls, readHidden, saveHidden, wipeHidden } from "../src/hidden.mjs";
 import { channelOf, readChannel } from "../src/poll-plan.mjs";
 import { loadPolls, mergePolls, savePolls } from "../src/polls.mjs";
+import { heatDrivers } from "../src/heat.mjs";
 import { resonance } from "../src/resonance.mjs";
-import { loadRecent, noteRun, recall, refusals, saveRecent } from "../src/recent.mjs";
+import { risingStories } from "../src/ui/story.mjs";
+import { loadRecent, noteRun, noteTop, recall, refusals, saveRecent } from "../src/recent.mjs";
 import { isFuller, loadPages, loadProfiles, readJson, rememberPages, saveDay, saveLive, saveProfiles } from "../src/day-store.mjs";
 import { addDays, dayWindow, isYmd, todayIn } from "../src/lib/dates.mjs";
 import { join } from "node:path";
@@ -113,6 +115,7 @@ console.log(`Прочитано ${open.posts.length + paid.posts.length} пос�
 if (!all.length) { console.error("Ни одного поста: проверь сеть и список источников. Прежние данные не тронуты."); process.exit(2); }
 
 let saved = 0;
+let top = remembered.top;
 for (const w of windows) {
   const day = make({ date: w.date, window: w, keepIds: new Set((pages[w.date] || []).map((p) => p.split("/")[1])) });
   if (!day.stories.length) { console.warn(`${w.date}: сюжетов нет — день не сохранён`); continue; }
@@ -125,18 +128,22 @@ if (withLive) {
   const day = make({ date: today, window: liveWindow, live: true, posts: [...all, ...carryOver(liveWindow)] });
   if (day.stories.length) {
     show(day, "Сейчас");
+    const view = resolveDay(day, hidden, { page: site.topN, cap: site.maxPerAuthor });
+    const first = view.stories.slice(0, site.topN);
+    const noted = noteTop(remembered.top, first, now);
+    top = noted.top;
+    for (const story of day.stories) if (noted.fresh.has(story.id)) story.isNew = true;
     if (!dry) {
       saveLive(cfg.dataDir, day);
       saved++;
-      const shown = resolveDay(day, hidden, { page: site.topN, cap: site.maxPerAuthor }).stories.slice(0, site.topN);
+      const shown = [...first, ...[...risingStories(view), ...heatDrivers(view)].map((x) => x.story)];
       const entries = shown.flatMap((s) => site.languages.map((lang) => { const id = s.leads[lang] || s.leads.any; return [todayIn(site.timeZone, new Date(day.posts[id].createdAt)), `${lang}/${id}`]; }));
-      const view = resolveDay(day, hidden, { page: site.topN, cap: site.maxPerAuthor });
       for (const o of resonance(view).slice(0, 12)) for (const lang of site.languages) { const p = o.posts.find((x) => x.lang === lang) || o.post; entries.push([todayIn(site.timeZone, new Date(p.createdAt)), `${lang}/${p.id}`]); }
       rememberPages(cfg.dataDir, entries, addDays(today, -site.entryPageDays));
     }
   }
 }
-if (!dry) { saveProfiles(cfg.dataDir, profiles); saveRecent(cfg.dataDir, { ...memory.memory, runs }, now); }
+if (!dry) { saveProfiles(cfg.dataDir, profiles); saveRecent(cfg.dataDir, { ...memory.memory, runs, top }, now); }
 // Итоги голосований в канале проекта. Не прочитались — остаются прежние.
 if (!dry && channelOf(cfg)) {
   try {

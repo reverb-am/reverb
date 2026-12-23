@@ -57,7 +57,8 @@ export function heatPanel(ctx, day, days) {
   const unit = (key, v) => (key === "activity" ? formatNumber(v, L) : `${formatNumber(v, L)}%`);
   const history = [...days.filter((d) => heatOfDay(d) && d.date !== day.date).slice(0, 13).reverse(), day].map((d) => ({ day: d, level: heatOfDay(d).level }));
   const top = Math.max(...history.map((h) => h.level));
-  return html`<section class="heat full" id="heat" aria-labelledby="heat-title">
+  // Второй якорь — с датой: на него ведёт вечерний пост в канале.
+  return html`<section class="heat full" id="heat" aria-labelledby="heat-title"><span id="heat-${day.date}"></span>
   <div class="heat-main"><div class="heat-dial">${heatWaves(ctx, heat.level)}</div>
     <div class="heat-text"><h2 id="heat-title">${ctx.t(day.live ? "heatNow" : "heatDay")}: <b class="s${stageOf(heat.level)}">${ctx.t(`heat${stageOf(heat.level)}`)}</b></h2><p class="hint">${change(ctx, day, days)}</p>${drivers(ctx, day)}</div></div>
   <div class="heat-more">

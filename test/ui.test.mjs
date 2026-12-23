@@ -9,7 +9,7 @@ import { buildEdition } from "../src/edition.mjs";
 import { EMPTY, filterSearch, readFilters } from "../src/feed.mjs";
 import { ABOUT, FEED_TEXT, GROUP_TEXT, SOURCE_RULES, allTexts, cardTexts } from "../src/i18n.mjs";
 import { toString } from "../src/lib/html.mjs";
-import { disagreement, echoLine, extLink, storyCard, useSprite, verdict, voicesOf } from "../src/ui/story.mjs";
+import { disagreement, echoLine, extLink, gainOf, risingStories, storyCard, useSprite, verdict, voicesOf } from "../src/ui/story.mjs";
 import { packDay, selectStories, unpackDay } from "../src/ui/view.mjs";
 import { post, rules, sampleDay, site, sources } from "./fixture.mjs";
 
@@ -102,4 +102,47 @@ test("сборщик модулей: порядок зависимостей и 
     writeFileSync(join(dir, "c.mjs"), "import { same } from \"./a.mjs\";\nconst same = 2;\n");
     assert.throws(() => bundle(join(dir, "c.mjs")), /объявлено дважды/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+const liveAt = (time) => {
+  const now = Date.parse("2026-12-21T23:00:00Z");
+  const whole = resolveDay(buildEdition({ posts: sampleDay(), views: new Map(), publisherOf: sources.publisherOf, site, rules, date: "2026-12-21", window: { start: now - 864e5, end: now }, live: true, now }), none);
+  return { ...whole, generatedAt: `2026-12-21T${time}:00Z` };
+};
+const cardOf = (d, story, lang = "ru") => toString(storyCard(ui(lang), d, story, { rank: 1, lead: d.posts[story.leads[lang] || story.leads.any] }));
+
+test("пометки: сколько источников добавилось за два часа, что вошло недавно — одинаково на сайте и в браузере", () => {
+  const live = liveAt("07:30");
+  const story = live.stories.find((x) => x.members.length > 3);
+  assert.equal(gainOf(live, story), 4, "канал без указанного автора не считаем");
+  assert.match(cardOf(live, story), /class="mark up"[^>]*>.*?\+4 источника за 2 часа/s);
+  assert.ok(!/Новое в ленте/.test(cardOf(live, story)));
+  story.isNew = true;
+  const client = unpackDay(JSON.parse(JSON.stringify(packDay(live))));
+  const same = client.stories.find((x) => x.id === story.id);
+  assert.match(cardOf(client, same), /Новое в ленте/);
+  assert.equal(cardOf(client, same), cardOf(live, story));
+  const later = liveAt("12:00");
+  assert.equal(gainOf(later, later.stories.find((x) => x.members.length > 3)), 0, "о событии больше не пишут");
+  assert.equal(gainOf(day, bridge), 0, "в архиве пометок нет");
+  assert.ok(!/class="marks"|echo-one/.test(cardOf(day, bridge)));
+});
+
+test("пока один источник: о новости — да, о словах самого человека или ведомства — нет", () => {
+  const live = liveAt("23:00");
+  const lone = live.stories.find((x) => x.members.length === 1);
+  assert.match(cardOf(live, lone), /Пока один источник/);
+  const lead = live.posts[lone.leads.any];
+  lead.author = { ...lead.author, group: "gov" };
+  assert.ok(!/Пока один источник/.test(cardOf(live, lone)));
+});
+
+test("набирает сейчас: быстрее всего подхватывают, первая тройка не повторяется, одно имя — один раз", () => {
+  const live = liveAt("07:30");
+  const big = live.stories.find((x) => x.members.length > 3);
+  const quiet = live.stories.filter((x) => x !== big);
+  const row = (...stories) => ({ ...live, stories: [...quiet, ...quiet, ...quiet].slice(0, 3).concat(stories).map((x, i) => ({ ...x, rank: i + 1 })) });
+  assert.deepEqual(risingStories(row({ ...big, focus: null })).map((r) => r.gain), [4]);
+  assert.equal(risingStories({ ...live, stories: [{ ...big, rank: 1 }] }).length, 0);
+  assert.equal(risingStories(row({ ...big, focus: "x" }, { ...big, focus: "x" }, { ...big, focus: "y" })).length, 2);
 });

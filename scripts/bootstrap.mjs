@@ -140,7 +140,7 @@ for (let attempt = 1; ; attempt++) {
 console.log("2/5 Код загружен");
 
 // ── 3. ключи (шифруются открытым ключом репозитория) и настройки ──
-const SECRETS = ["SOCIALDATA_API_KEY", "X_API_KEY", "APIFY_TOKEN", "META_ACCESS_TOKEN", "THREADS_ACCESS_TOKEN", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "TELEGRAM_CHANNEL_ID"].filter((name) => env[name]);
+const SECRETS = ["SOCIALDATA_API_KEY", "X_API_KEY", "APIFY_TOKEN", "META_ACCESS_TOKEN", "THREADS_ACCESS_TOKEN", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"].filter((name) => env[name]);
 if (SECRETS.length) {
   const sodium = (await import("libsodium-wrappers")).default;
   await sodium.ready;
@@ -155,7 +155,7 @@ console.log(`3/5 Ключи: ${SECRETS.length ? SECRETS.join(", ") : "не ну�
 const project = env.CF_PROJECT || NAME.toLowerCase();
 const customUrl = (env.SITE_URL || (hasCloudflare ? `https://${project}.pages.dev` : "")).replace(/\/+$/, "");
 const siteUrl = customUrl || pagesUrl(repo);
-const VARS = { CUSTOM_URL: customUrl, CF_PROJECT: project, TELEGRAM_AUTOPUBLISH: env.TELEGRAM_AUTOPUBLISH, TELEGRAM_LANG: env.TELEGRAM_LANG, X_PROVIDER: env.X_PROVIDER, FACEBOOK_PROVIDER: env.FACEBOOK_PROVIDER, THREADS_PROVIDER: env.THREADS_PROVIDER };
+const VARS = { CUSTOM_URL: customUrl, CF_PROJECT: project, TELEGRAM_LANG: env.TELEGRAM_LANG, X_PROVIDER: env.X_PROVIDER, FACEBOOK_PROVIDER: env.FACEBOOK_PROVIDER, THREADS_PROVIDER: env.THREADS_PROVIDER };
 for (const [name, value] of Object.entries(VARS)) {
   if (!value) continue;
   const r = await gh("POST", `/repos/${repo}/actions/variables`, { name, value });

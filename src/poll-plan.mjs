@@ -8,13 +8,14 @@ import { resonance } from "./resonance.mjs";
 export const channelOf = (cfg) => cfg.site.social.telegramChannel.replace(/^@/, "");
 export const pollLang = (cfg) => (POLL[process.env.TELEGRAM_LANG] ? process.env.TELEGRAM_LANG : cfg.site.defaultLanguage);
 
-/** Опросы с открытой страницы канала. Без неё не узнать ни итогов, ни того, был ли сегодня опрос. */
-export async function readChannel(cfg) {
+/** Открытая страница канала. Без неё не узнать ни итогов опроса, ни того, что сегодня уже выходило. */
+export async function channelPage(cfg) {
   const channel = channelOf(cfg);
   const html = await fetchText(`https://t.me/s/${channel}`, { headers: { "user-agent": cfg.sources.providers.userAgent || USER_AGENT, "accept-language": "en" }, redirect: "manual", retryAlso: [302] });
   if (!/tgme_widget_message_wrap/.test(html)) throw new Error("на странице канала нет сообщений");
-  return parsePolls(html, channel);
+  return html;
 }
+export const readChannel = async (cfg) => parsePolls(await channelPage(cfg), channelOf(cfg));
 
 /** { choice, day, opinions } или { why }. */
 export function planPoll(cfg, { polls, hidden = loadHidden(cfg.dataDir), lang = pollLang(cfg) }) {

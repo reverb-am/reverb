@@ -64,6 +64,32 @@ export function voicesOf(day, story) {
   return [...byOrg.values()].sort((a, b) => a.at.localeCompare(b.at) || a.key.localeCompare(b.key));
 }
 
+// ── движение: что подхватывают сейчас ──
+const RECENT = 2 * 36e5;
+const NOTABLE = 3; // меньший прирост — обычное дело
+/** Сколько новых источников написали о событии за последние два часа. Каналы без указанного автора не считаем: их легко завести. */
+export function gainOf(day, story) {
+  if (!day.live) return 0;
+  const since = Date.parse(day.generatedAt) - RECENT;
+  return voicesOf(day, story).filter((v) => !v.best.author.anonymous && Date.parse(v.at) >= since).length;
+}
+/**
+ * Сюжеты, которые подхватывают быстрее всего. Отклик копится часами, поэтому до первых мест они ещё не дошли.
+ * Первая тройка и так на виду; на одно имя — один сюжет.
+ */
+export function risingStories(day, limit = 3) {
+  const names = new Set();
+  return day.stories.slice(3).map((story) => ({ story, gain: gainOf(day, story) })).filter((r) => r.gain >= NOTABLE)
+    .sort((a, b) => b.gain - a.gain || a.story.rank - b.story.rank)
+    .filter(({ story }) => !story.focus || !names.has(story.focus) && names.add(story.focus)).slice(0, limit);
+}
+/** Пометки над заголовком. isNew ставит сборщик: сюжет недавно вошёл в начало ленты. */
+function marks(ui, day, story) {
+  const gain = gainOf(day, story);
+  if (!story.isNew && gain < NOTABLE) return "";
+  return html`<p class="marks">${story.isNew ? html`<span class="mark" title="${ui.t("markNewHint")}">${ui.t("markNew")}</span>` : ""}${gain >= NOTABLE ? html`<span class="mark up" title="${ui.t("markUpHint")}">${icon("trend")}${ui.t("markUp", { count: sourcesCount(ui.lang, gain) })}</span>` : ""}</p>`;
+}
+
 /** Линия эха: точка — момент, когда о событии сообщил очередной источник. Первая — отмечена. */
 export function echoLine(ui, day, voices, width = 232) {
   if (voices.length < 2) return "";
@@ -151,10 +177,13 @@ export function echoRow(ui, p, { first = false, reference } = {}) {
   return html`<li class="echo-row"><a ${extLink(p.url)}>${avatar(p.author, 24, ui.lang)}<span class="echo-who">${nameOf(p.author, ui.lang)}</span><span class="echo-time">${icon(p.platform)}<time datetime="${p.createdAt}">${when(ui, p.createdAt, reference)}</time>${first ? html`<em>${ui.t("first")}</em>` : ""}</span><span class="echo-text"${p.lang && p.lang !== "und" ? raw(` lang="${esc(p.lang)}"`) : ""}>${oneLine(p.text, 150)}</span>${top.length ? html`<span class="echo-moods">${top.slice(0, 2).map((r) => html`<span class="mood"><span class="emoji">${r.emoji}</span>${formatCompact(r.n, ui.lang)}</span>`)}</span>` : ""}</a></li>`;
 }
 
+// Слова самих людей, партий и ведомств — первоисточник, а не новость, которую ещё никто не подтвердил.
+const OWN_WORDS = new Set(["author", "politics", "gov"]);
+
 /** Блок «эхо» карточки: линия, число источников и раскрывающийся список. Работает и без JavaScript. */
 export function echo(ui, day, story, lead, { rows = 5, page = "" } = {}) {
   const voices = voicesOf(day, story);
-  if (voices.length < 2) return "";
+  if (voices.length < 2) return day.live && !OWN_WORDS.has(lead.author.group) ? html`<p class="echo-one">${ui.t("oneSource")}</p>` : "";
   const leadKey = lead.author.org || lead.author.key;
   const others = voices.filter((v) => v.key !== leadKey).sort((a, b) => (b.key === voices[0].key) - (a.key === voices[0].key) || b.best.base - a.best.base);
   const reference = ymdIn(ui.tz, lead.createdAt);
@@ -186,6 +215,7 @@ export function storyCard(ui, day, story, { rank, lead, priority = false }) {
   return html`<li class="story${rank === 1 ? " lead" : ""}${photo.media?.length ? " has-media" : ""}" id="post-${raw(id)}"><article aria-labelledby="t-${raw(id)}">
   <span class="rank" aria-label="${ui.t("place", { n: rank })}">${rank}</span>
   <header class="story-head">${sourceLine(ui, lead, { reference: ui.reference })}${platformLink(ui, lead)}</header>
+  ${marks(ui, day, story)}
   <div class="story-main"><div class="story-text"${lang}>
     <h2 class="story-title${title ? "" : " plain"}${title.length > 100 ? " long" : ""}" id="t-${raw(id)}"><a ${extLink(lead.url)}>${title || oneLine(body, 220)}</a></h2>
     ${title && body ? html`<p class="story-body">${body}</p>` : ""}${translateLink(ui, lead)}

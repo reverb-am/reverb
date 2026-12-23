@@ -3,6 +3,7 @@
 //   npm run build -- --html-only  быстро обновить страницы и стили поверх полной сборки, без картинок
 //   npm run build -- --no-cards   полная сборка с одной общей картинкой для соцсетей (для тестов)
 import { botData } from "../src/bot-data.mjs";
+import { heatDrivers, heatOf } from "../src/heat.mjs";
 import { hiddenPolls } from "../src/hidden.mjs";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -31,7 +32,7 @@ import { aboutPage, archivePage, dayPage, notFoundPage, privacyPage, sourcesPage
 import { studioPage } from "../src/render/studio.mjs";
 import { auditSite } from "../src/site-audit.mjs";
 import { oneLine } from "../src/text.mjs";
-import { nameOf } from "../src/ui/story.mjs";
+import { nameOf, risingStories } from "../src/ui/story.mjs";
 import { packDay } from "../src/ui/view.mjs";
 
 const started = Date.now();
@@ -101,6 +102,8 @@ function addEntry(lang, id, day, story, inArchive, list = entries) {
   const key = `${lang}/${date}/${id}`;
   if (!list.has(key)) list.set(key, { lang, date, id, day, story, inArchive });
 }
+/** Сюжеты, на которые лента ссылается отдельно от списка: что набирает сейчас и что злит сильнее всего. */
+const spotlight = (day) => [...risingStories(day), ...heatDrivers(day)].map((x) => x.story);
 const pages = loadPages(cfg.dataDir);
 for (const day of days) {
   if (day.date < from) continue;
@@ -112,7 +115,7 @@ for (const day of days) {
   }
 }
 if (live) {
-  for (const story of live.stories.slice(0, LIVE_PAGES)) for (const lang of site.languages) addEntry(lang, leadOf(live, story, lang).id, live, story, false);
+  for (const story of [...live.stories.slice(0, LIVE_PAGES), ...spotlight(live)]) for (const lang of site.languages) addEntry(lang, leadOf(live, story, lang).id, live, story, false);
   for (const [date, list] of Object.entries(pages)) for (const saved of list) {
     const [lang, id] = saved.split("/");
     const story = live.posts[id] && storyByPost(live, id);
@@ -231,8 +234,20 @@ if (latest) for (const skip = new Set(hidden.polls); candidates.length < 6;) {
 const fresh = polls.filter((p) => Date.now() - Date.parse(p.at) < 3 * 864e5);
 const votedOn = [live, ...days.slice(0, 4)].filter(Boolean).flatMap((d) => Object.values(d.posts)).filter((p) => p.opinion)
   .flatMap((p) => fresh.filter((x) => sameQuote(x.quote, p.opinion.quote)).map((x) => ({ post: p.id, id: x.id, url: x.url })));
+// Мнение для вечернего поста: как для голосования, без обвинений. Самое спорное оставляем завтрашнему опросу, берём следующее.
+const eveningQuote = (lang) => {
+  const list = resonance(home);
+  const next = pickPoll(list, lang, polls, new Set(hidden.polls));
+  return next && pickPoll(list, lang, polls, new Set([...hidden.polls, next.post.id]))?.post || null;
+};
+const before = days.find((d) => d.date < home.date && heatOf(d.stats?.pulse));
+const evening = {
+  before: before ? { date: before.date, level: heatOf(before.stats.pulse).level } : null,
+  poll: polls.filter((p) => ymdIn(tz, p.at) === home.date).map(({ who, yes, no, votes }) => ({ who, yes, no, votes }))[0] || null,
+  quoteOf: eveningQuote,
+};
 const pollInfo = { last: polls[0] ? ymdIn(tz, polls[0].at) : "", next: candidates, voted: [...new Map(votedOn.map((v) => [v.post, v])).values()] };
-write(paths.data("bot"), JSON.stringify(botData({ polls: pollInfo, day: home, languages: site.languages, pageOf: (lang, p) => (pageSet.has(`${lang}/${p.id}`) ? cfg.siteUrl + paths.entry(lang, ymdIn(tz, p.createdAt), p.id) : "") })));
+write(paths.data("bot"), JSON.stringify(botData({ polls: pollInfo, evening, day: home, languages: site.languages, pageOf: (lang, p) => (pageSet.has(`${lang}/${p.id}`) ? cfg.siteUrl + paths.entry(lang, ymdIn(tz, p.createdAt), p.id) : "") })));
 
 // ── служебные файлы ──
 group(paths.home, home.date);
