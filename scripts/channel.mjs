@@ -55,7 +55,7 @@ if (post.why) done(`Пост пропущен: ${post.why}. Попробуем �
 // Не смогли прочитать канал — не публикуем: лучше позже, чем дважды.
 let html;
 try { html = await channelPage(cfg); } catch (error) { done(`Пост отложен: канал не читается (${error.message}).`); }
-if (isOut(html, signOf(kind, { siteUrl, lang, date: post.date }))) done("Сегодня этот пост уже был.");
+if (isOut(html, kind, { lang, date: post.date })) done("Сегодня этот пост уже был.");
 
 const bot = telegram(token);
 const common = { chat_id: `@${channel}`, parse_mode: "HTML", disable_notification: true };

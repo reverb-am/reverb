@@ -6,14 +6,14 @@
 // Секреты: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, WEBHOOK_SECRET, GITHUB_TOKEN (право только запускать робота).
 import site from "../site.config.mjs";
 import sourceConfig from "../sources.config.mjs";
-import { pagesUrl } from "../src/address.mjs";
+import { siteAddress } from "../src/address.mjs";
 import { createBot } from "../src/bot.mjs";
 import { applyDecisions } from "../src/decisions.mjs";
 import { TelegramError, telegram } from "../src/lib/telegram.mjs";
 import { expandSources } from "../src/sources.mjs";
 
 const sources = expandSources(sourceConfig);
-const siteUrl = pagesUrl(site.repo);
+const siteUrl = siteAddress(site);
 const MINUTE = 6e4;
 
 // Память живёт, пока Cloudflare держит программу запущенной: это удобство, а не хранилище.

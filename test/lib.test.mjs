@@ -1,4 +1,4 @@
-import { pagesUrl } from "../src/address.mjs";
+import { pagesUrl, siteAddress } from "../src/address.mjs";
 import { loadConfig } from "../src/config.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -67,7 +67,13 @@ test("адрес сайта следует за именем репозитор�
   assert.equal(pagesUrl("Some-Name/reverb"), "https://some-name.github.io/reverb");
   assert.equal(pagesUrl("some-name/some-name.github.io"), "https://some-name.github.io");
   assert.equal(pagesUrl(""), "");
+  assert.equal(siteAddress({ domain: "", repo: "some-name/reverb" }), "https://some-name.github.io/reverb");
+  assert.equal(siteAddress({ domain: "my.example", repo: "some-name/reverb" }), "https://my.example");
   const renamed = loadConfig({ GITHUB_REPOSITORY: "new-name/reverb", SITE_URL: "" });
-  assert.deepEqual([renamed.siteUrl, renamed.site.repo, renamed.address], ["https://new-name.github.io/reverb", "new-name/reverb", "new-name.github.io/reverb"]);
+  const expected = siteAddress({ domain: renamed.site.domain, repo: "new-name/reverb" });
+  assert.deepEqual([renamed.siteUrl, renamed.site.repo, renamed.address], [expected, "new-name/reverb", expected.replace("https://", "")]);
+  assert.equal(loadConfig({ GITHUB_REPOSITORY: "new-name/reverb", SITE_URL: "http://localhost:4173" }).address, renamed.address);
+  // Протокол или косая черта в домене сломали бы все ссылки сайта разом.
+  assert.match(renamed.site.domain, /^$|^(?:[a-z0-9-]+\.)+[a-z]{2,}$/);
   assert.equal(loadConfig({ GITHUB_REPOSITORY: "new-name/reverb", SITE_URL: "https://my.example/" }).siteUrl, "https://my.example");
 });

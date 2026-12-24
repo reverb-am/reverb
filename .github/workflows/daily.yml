@@ -40,7 +40,7 @@ jobs:
     outputs:
       target: ${{ steps.target.outputs.target }}
     env:
-      SITE_URL: ${{ vars.CUSTOM_URL }} # только для своего домена; бесплатный адрес робот знает сам
+      SITE_URL: ${{ vars.CUSTOM_URL }} # для Cloudflare Pages; свой домен — в site.config.mjs → domain
       # Необязательные ключи. Telegram, YouTube и сайты читаются без них.
       SOCIALDATA_API_KEY: ${{ secrets.SOCIALDATA_API_KEY }}
       X_API_KEY: ${{ secrets.X_API_KEY }}
@@ -156,7 +156,7 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       TELEGRAM_LANG: ${{ vars.TELEGRAM_LANG }}
-      SITE_URL: ${{ vars.CUSTOM_URL }} # только для своего домена; бесплатный адрес робот знает сам
+      SITE_URL: ${{ vars.CUSTOM_URL }} # для Cloudflare Pages; свой домен — в site.config.mjs → domain
       RANK_DATE: ${{ inputs.date }}
       OK: ${{ needs.update.result == 'success' && (needs.update.outputs.target == 'cloudflare' || needs.github-pages.result == 'success') }}
     steps:

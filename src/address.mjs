@@ -5,3 +5,6 @@ export function pagesUrl(repo) {
   const host = `${owner.toLowerCase()}.github.io`;
   return `https://${host}${name.toLowerCase() === host ? "" : `/${name}`}`;
 }
+
+/** Адрес сайта по настройкам: свой домен, если он вписан, иначе бесплатный. */
+export const siteAddress = ({ domain, repo }) => (domain ? `https://${domain}` : pagesUrl(repo));

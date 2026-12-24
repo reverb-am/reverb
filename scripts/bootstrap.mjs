@@ -13,7 +13,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pagesUrl } from "../src/address.mjs";
+import { siteAddress } from "../src/address.mjs";
 import { ROOT, loadDotEnv } from "../src/config.mjs";
 import { sleep } from "../src/lib/pool.mjs";
 import siteConfig from "../site.config.mjs";
@@ -154,7 +154,7 @@ if (SECRETS.length) {
 console.log(`3/5 Ключи: ${SECRETS.length ? SECRETS.join(", ") : "не нужны — Telegram, YouTube и сайты читаются без них"}`);
 const project = env.CF_PROJECT || NAME.toLowerCase();
 const customUrl = (env.SITE_URL || (hasCloudflare ? `https://${project}.pages.dev` : "")).replace(/\/+$/, "");
-const siteUrl = customUrl || pagesUrl(repo);
+const siteUrl = customUrl || siteAddress({ ...siteConfig, repo });
 const VARS = { CUSTOM_URL: customUrl, CF_PROJECT: project, TELEGRAM_LANG: env.TELEGRAM_LANG, X_PROVIDER: env.X_PROVIDER, FACEBOOK_PROVIDER: env.FACEBOOK_PROVIDER, THREADS_PROVIDER: env.THREADS_PROVIDER };
 for (const [name, value] of Object.entries(VARS)) {
   if (!value) continue;
@@ -166,6 +166,7 @@ for (const [name, value] of Object.entries(VARS)) {
 if (!hasCloudflare) {
   const r = await gh("POST", `/repos/${repo}/pages`, { build_type: "workflow" });
   if (!r.ok && r.status !== 409) must(r, "Включение GitHub Pages");
+  if (siteConfig.domain) must(await gh("PUT", `/repos/${repo}/pages`, { cname: siteConfig.domain }), "Свой домен");
 }
 console.log(`4/5 Публикация: ${hasCloudflare ? "Cloudflare Pages" : "GitHub Pages"} → ${siteUrl}`);
 

@@ -19,8 +19,10 @@ export function dueAt(hour, { morning = null, evening = null } = {}) {
 }
 
 /** Ссылка, по которой узнаём пост: утренний ведёт в итоги дня, вечерний — на шкалу накала с сегодняшней датой. */
-export const signOf = (kind, { siteUrl, lang, date }) => siteUrl + (kind === "morning" ? paths.day(lang, date) : `${paths.resonance(lang)}#heat-${date}`);
-export const isOut = (html, sign) => decodeEntities(html).includes(`href="${sign}"`);
+const signPath = (kind, { lang, date }) => (kind === "morning" ? paths.day(lang, date) : `${paths.resonance(lang)}#heat-${date}`);
+export const signOf = (kind, place) => place.siteUrl + signPath(kind, place);
+/** Начало адреса не сравниваем: в день переезда на другой домен пост со старой ссылкой — тот же самый пост. */
+export const isOut = (html, kind, place) => decodeEntities(html).includes(`${signPath(kind, place)}"`);
 
 const TITLE = {
   hy: (n, word) => `Օրվա լարվածությունը՝ ${n}/10, ${word}`,

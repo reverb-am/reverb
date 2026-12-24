@@ -35,8 +35,10 @@ test("итог голосования показываем, только ког�
 
 test("один пост в день: сегодняшний узнаём по ссылке, вчерашний не мешает", () => {
   const page = (text) => `<div class="tgme_widget_message_wrap"><div class="tgme_widget_message_text">${text.replaceAll('">', '" target="_blank" rel="noopener">')}</div></div>`;
-  const sign = signOf("evening", place);
-  assert.ok(isOut(page(post(make())), sign));
-  assert.ok(!isOut(page(post(make())), signOf("evening", { ...place, date: "2026-12-25" })));
+  const html = page(post(make()));
+  assert.ok(isOut(html, "evening", place));
+  assert.ok(isOut(html, "evening", { ...place, siteUrl: "https://moved.example" }), "после переезда на другой домен пост тот же");
+  assert.ok(!isOut(html, "evening", { ...place, date: "2026-12-25" }));
+  assert.ok(!isOut(html, "morning", place));
   assert.equal(signOf("morning", { ...place, date: "2026-12-23" }), "https://reverb.example/sub/ru/d/2026-12-23/");
 });

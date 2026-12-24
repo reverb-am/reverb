@@ -1,4 +1,4 @@
-import { pagesUrl } from "./address.mjs";
+import { siteAddress } from "./address.mjs";
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,13 +25,13 @@ export function loadConfig(env = process.env) {
   loadDotEnv();
   // На GitHub имя репозитория всегда известно самому роботу: переименование не требует правок.
   const repo = env.GITHUB_REPOSITORY || site.repo;
-  const siteUrl = (env.SITE_URL || pagesUrl(repo) || `https://${site.domain}`).replace(/\/+$/, "");
+  const siteUrl = (env.SITE_URL || siteAddress({ ...site, repo }) || "http://localhost:4173").replace(/\/+$/, "");
   return {
     site: { ...site, repo },
     sources,
     siteUrl,
-    // Адрес для картинок: тот, где сайт живёт на самом деле, а не домен из настроек, который ещё может быть не куплен.
-    address: /\/\/(?:localhost|127\.|\[::1\])/.test(siteUrl) ? site.domain : siteUrl.replace(/^https?:\/\//, ""),
+    // Адрес для картинок. При просмотре на своём компьютере — тот, по которому сайт открывают все.
+    address: (/\/\/(?:localhost|127\.|\[::1\])/.test(siteUrl) && siteAddress({ ...site, repo }) || siteUrl).replace(/^https?:\/\//, ""),
     dataDir: resolve(ROOT, env.DATA_DIR || "data"),
     distDir: resolve(ROOT, env.DIST_DIR || "dist"),
     // pretty: ссылки вида /ru/archive/ (для хостинга); explicit: /ru/archive/index.html (для превью)
